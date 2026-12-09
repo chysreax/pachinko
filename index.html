@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abyssal Lantern Reef — Incremental Pachinko</title>
+<style>
+  :root{
+    --ink:#d9fbff; --dim:#7fb3c2; --cyan:#3ff2e0; --mag:#ff4fd8; --gold:#ffd36b;
+    --panel:rgba(4,16,28,.72); --edge:rgba(63,242,224,.28);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#01040a;color:var(--ink);overflow:hidden;
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;user-select:none}
+  #stage{position:fixed;inset:0}
+  #stage canvas{display:block}
+  .panel{position:fixed;background:var(--panel);border:1px solid var(--edge);border-radius:14px;
+    backdrop-filter:blur(8px);box-shadow:0 0 24px rgba(0,255,220,.08), inset 0 0 18px rgba(0,180,255,.05)}
+  #hud{top:14px;left:14px;width:300px;padding:14px 16px}
+  #hud h1{margin:0 0 2px;font-size:13px;letter-spacing:.32em;color:var(--cyan);font-weight:600}
+  #hud .sub{font-size:11px;color:var(--dim);letter-spacing:.08em}
+  #lumens{font-size:38px;font-weight:700;margin:8px 0 0;color:#fff;
+    text-shadow:0 0 14px rgba(63,242,224,.7);display:inline-block;transform-origin:left center;font-variant-numeric:tabular-nums}
+  #lumens small{font-size:15px;color:var(--cyan);margin-left:4px}
+  #rate{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .meter{height:9px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden;margin:6px 0 2px;border:1px solid rgba(255,79,216,.3)}
+  .meter>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7a2cff,var(--mag),#ffb0f0);box-shadow:0 0 12px var(--mag)}
+  .row{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:4px}
+  .row b{color:var(--ink);font-weight:600}
+  #ascend{margin-top:10px;width:100%}
+  #mutation{font-size:11px;color:#b9a3ff;margin-top:6px;line-height:1.35}
+  button{font:inherit;color:var(--ink);background:rgba(63,242,224,.08);border:1px solid var(--edge);border-radius:10px;
+    padding:8px 10px;cursor:pointer;transition:background .15s,border-color .15s,opacity .15s}
+  button:hover:not(:disabled){background:rgba(63,242,224,.18);border-color:var(--cyan)}
+  button:disabled{opacity:.38;cursor:not-allowed}
+  button.hot{border-color:var(--mag);background:rgba(255,79,216,.14)}
+  #shop{top:14px;right:14px;width:290px;padding:12px;max-height:calc(100% - 100px);overflow:auto}
+  #shop h2{margin:2px 4px 10px;font-size:12px;letter-spacing:.28em;color:var(--cyan);font-weight:600}
+  .card{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:9px 10px;border-radius:11px;margin-bottom:8px;
+    background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06)}
+  .card .name{font-size:13px;font-weight:600}
+  .card .lvl{font-size:11px;color:var(--dim)}
+  .card .eff{grid-column:1/2;font-size:11px;color:#9fe9ff;line-height:1.3}
+  .card button{grid-row:1/3;grid-column:2/3;align-self:center;min-width:86px;font-size:12px;font-variant-numeric:tabular-nums}
+  .card button.afford{border-color:var(--cyan);box-shadow:0 0 10px rgba(63,242,224,.3)}
+  #bottom{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:center}
+  #bottom .hint{font-size:11px;color:var(--dim);background:var(--panel);padding:7px 11px;border-radius:10px;border:1px solid var(--edge)}
+  #dropBtn{font-size:15px;font-weight:700;padding:11px 22px;letter-spacing:.12em;border-color:var(--cyan)}
+  #tools{position:fixed;bottom:14px;right:14px;display:flex;gap:8px}
+  #backend{font-size:11px;padding:7px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--edge);color:var(--gold)}
+  #fever{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%);font-size:52px;font-weight:800;letter-spacing:.2em;
+    color:#fff;text-shadow:0 0 18px var(--mag),0 0 42px #7a2cff;opacity:0;pointer-events:none;white-space:nowrap}
+  #floaters{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  .ft{position:absolute;left:0;top:0;font-weight:800;white-space:nowrap;will-change:transform,opacity;
+    text-shadow:0 0 10px currentColor;font-variant-numeric:tabular-nums}
+  #devdock{position:fixed;left:14px;top:330px;bottom:70px;width:310px;overflow:auto;display:none}
+  #devdock .lil-gui.root{width:100%!important}
+  body.dev #devdock{display:block}
+  body.dev #devBtn{border-color:var(--gold);color:var(--gold)}
+  #statsdock{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:none;gap:2px;z-index:20}
+  body.dev #statsdock{display:flex}
+  #statsdock canvas{display:block!important}
+  #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;
+    background:radial-gradient(circle at 50% 40%,#06202c,#01040a 70%);z-index:50;transition:opacity .6s}
+  #boot .t{letter-spacing:.4em;color:var(--cyan);font-size:14px}
+  #boot .e{color:#ff8a8a;font-size:13px;max-width:520px;text-align:center;line-height:1.5}
+  @media (max-width:900px){ #shop{width:230px} #hud{width:230px} #lumens{font-size:28px} #devdock{width:240px} }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="floaters"></div>
+
+<div id="hud" class="panel">
+  <h1>ABYSSAL LANTERN REEF</h1>
+  <div class="sub">incremental pachinko · depth 11,000 m</div>
+  <div id="lumens">0<small>ℓ</small></div>
+  <div id="rate">+0 ℓ/s</div>
+  <div class="row" style="margin-top:10px"><span>Multiball Fever</span><b id="feverTxt">locked</b></div>
+  <div class="meter"><i id="feverBar"></i></div>
+  <div class="row"><span>Abyssal Pearls</span><b id="pearls">0</b></div>
+  <div class="row"><span>Permanent multiplier</span><b id="pmult">×1.00</b></div>
+  <div class="row"><span>Ascensions</span><b id="ascCount">0</b></div>
+  <button id="ascend" disabled>Ascend (needs 1.00M run earnings)</button>
+  <div id="mutation"></div>
+</div>
+
+<div id="shop" class="panel"><h2>REEF UPGRADES</h2><div id="cards"></div></div>
+
+<div id="bottom">
+  <button id="dropBtn">DROP</button>
+  <span class="hint">Click the reef to drop spores · hold DROP / Space to stream · <b>~</b> Dev Mode</span>
+</div>
+<div id="tools">
+  <span id="backend">physics: …</span>
+  <button id="muteBtn" title="Sound (M)">🔊</button>
+  <button id="devBtn" title="Dev Mode (~)">DEV</button>
+</div>
+<div id="fever">MULTIBALL FEVER</div>
+<div id="devdock"></div>
+<div id="statsdock"></div>
+<div id="boot"><div class="t">DESCENDING…</div><div class="e" id="bootErr"></div></div>
+
+<!-- Optional embedded WebAssembly physics core (base64 of physics.wasm).
+     Filled by embed_wasm.py; empty = try ./physics.wasm over http, else JS fallback. -->
+<script id="physics-wasm" type="application/octet-stream"></script>
+
+<script>
+  // Boot watchdog: if the ES module never starts (CDN blocked/offline) say so instead of a black screen.
+  setTimeout(() => {
+    if (!window.__reefBooted) document.getElementById('bootErr').textContent =
+      'The game modules did not load. three.js is fetched from cdn.jsdelivr.net, so an internet connection is required. Check the browser console for details.';
+  }, 12000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+window.__reefBooted = true;
+
+// Optional libraries: the game still runs (with simpler UI) if any of these fail to load.
+const [gsapMod, guiMod, statsMod] = await Promise.allSettled([
+  import('https://cdn.jsdelivr.net/npm/gsap@3.12.5/+esm'),
+  import('https://cdn.jsdelivr.net/npm/lil-gui@0.20.0/+esm'),
+  import('https://cdn.jsdelivr.net/npm/stats.js@0.17.0/+esm'),
+]);
+const libFailures = [];
+const gsap = gsapMod.status === 'fulfilled' ? (gsapMod.value.gsap || gsapMod.value.default) : (libFailures.push('gsap'), makeGsapShim());
+const GUI = guiMod.status === 'fulfilled' ? (guiMod.value.GUI || guiMod.value.default) : (libFailures.push('lil-gui'), null);
+const Stats = statsMod.status === 'fulfilled' ? (statsMod.value.default || statsMod.value) : (libFailures.push('stats.js'), null);
+if (libFailures.length) console.warn('[reef] optional libraries failed to load:', libFailures.join(', '));
+
+function makeGsapShim() {           // applies end states instantly
+  const apply = (t, v) => {
+    const targets = typeof t === 'string' ? document.querySelectorAll(t) : (Array.isArray(t) ? t : [t]);
+    for (const o of targets) {
+      if (!o) continue;
+      if (o instanceof Element) {
+        if ('opacity' in v) o.style.opacity = v.opacity;
+      } else for (const k in v) if (typeof v[k] === 'number' && k in o) o[k] = v[k];
+    }
+    v.onComplete?.();
+  };
+  return { to: apply, fromTo: (t, a, b) => apply(t, b), set: apply, killTweensOf() {} };
+}
+
+/* <physics-js> ===============================================================
+   JS fallback physics: a line-by-line port of physics.cpp. It lays its arrays
+   out in ONE ArrayBuffer with a layout table at offset 0, exactly like the WASM
+   heap, so the bridge and renderer code paths are identical for both backends.
+============================================================================= */
+const PS = {
+  CFG: { GX:0, GY:1, BALL_E:2, PEG_E:3, BUMPER_KICK:4, FRICTION:5, DRAG:6, MAX_SPEED:7, OC_CHANCE:8,
+         OC_RADIUS:9, OC_FORCE:10, CHAIN_N:11, CHAIN_R:12, WELL_MULT:13, BUMPER_VALUE:14, CHAIN_VALUE:15,
+         BUCKET_Y:16, DROP_X0:17, DROP_X1:18, DROP_Y:19, KILL_Y:20, HIT_SPEED:21, GLOW_DECAY:22, BALL_Z:23,
+         MAX_AGE:24, WALL_X:25 },
+  ST: { BALLS:0, OCC_CELLS:1, OCC_MAX:2, BALL_CONTACTS:3, STATIC_CONTACTS:4, PEG_VALUE:5, EVENTS:6,
+        EVENTS_DROPPED:7, SHOCKS:8, SIM_TIME:9, SPAWNED:10, KILLED:11, SUBSTEPS:12, COL_REFS:13 },
+  EV: { PEG:1, BUMPER:2, GATE:3, WARP:4, BUCKET:5, SHOCK:6, ARC:7, SPLIT:8 },
+};
+
+function createJsPhysics() {
+  const MAX_BALLS = 8192, MAX_PEGS = 1024, MAX_SEGS = 128, MAX_WELLS = 8, MAX_BUCKETS = 16, MAX_TIERS = 8,
+        MAX_EVENTS = 1024, EVENT_STRIDE = 6, GRID_W = 32, GRID_H = 48, GRID_CELLS = GRID_W * GRID_H,
+        MAX_COL_REFS = 16384, SEG_REF = 0x4000, CFG_SIZE = 32, STATS_SIZE = 16, LAYOUT_SIZE = 64,
+        MAX_SHOCKS_PER_STEP = 16, MAX_CHAIN = 8;
+  const CELL = 0.75, INV_CELL = 1 / 0.75, GRID_X0 = -12, GRID_Y0 = -18, STATIC_MARGIN = 0.45;
+  const C = PS.CFG, S = PS.ST, E = PS.EV;
+  const F32 = Float32Array, U8 = Uint8Array, U16 = Uint16Array, U32 = Uint32Array;
+
+  const spec = {
+    bX:[F32,MAX_BALLS], bY:[F32,MAX_BALLS], bVX:[F32,MAX_BALLS], bVY:[F32,MAX_BALLS], bR:[F32,MAX_BALLS],
+    bInvM:[F32,MAX_BALLS], bVal:[F32,MAX_BALLS], bGlow:[F32,MAX_BALLS], bAge:[F32,MAX_BALLS],
+    bTier:[U8,MAX_BALLS], bFlags:[U8,MAX_BALLS], bGates:[U8,MAX_BALLS], bCell:[U16,MAX_BALLS], sortedIdx:[U16,MAX_BALLS],
+    cellStart:[U32,GRID_CELLS+1], cellCount:[U32,GRID_CELLS], gridOcc:[U8,GRID_CELLS],
+    ballMat:[F32,MAX_BALLS*16], ballCol:[F32,MAX_BALLS*3], pegCol:[F32,MAX_PEGS*3],
+    pX:[F32,MAX_PEGS], pY:[F32,MAX_PEGS], pR:[F32,MAX_PEGS], pGlow:[F32,MAX_PEGS],
+    pBaseR:[F32,MAX_PEGS], pBaseG:[F32,MAX_PEGS], pBaseB:[F32,MAX_PEGS], pType:[U8,MAX_PEGS],
+    sAX:[F32,MAX_SEGS], sAY:[F32,MAX_SEGS], sBX:[F32,MAX_SEGS], sBY:[F32,MAX_SEGS], sRad:[F32,MAX_SEGS], sE:[F32,MAX_SEGS],
+    sCX:[F32,MAX_SEGS], sCY:[F32,MAX_SEGS], sHalf:[F32,MAX_SEGS], sAng:[F32,MAX_SEGS], sOmega:[F32,MAX_SEGS],
+    sBase:[F32,MAX_SEGS], sAmp:[F32,MAX_SEGS], sFreq:[F32,MAX_SEGS], sPhase:[F32,MAX_SEGS], sMult:[F32,MAX_SEGS],
+    sGlow:[F32,MAX_SEGS], sKind:[U8,MAX_SEGS], sGate:[U8,MAX_SEGS],
+    wX:[F32,MAX_WELLS], wY:[F32,MAX_WELLS], wStr:[F32,MAX_WELLS], wInf:[F32,MAX_WELLS], wHor:[F32,MAX_WELLS],
+    bucketEdge:[F32,MAX_BUCKETS+1], bucketCnt:[F32,MAX_BUCKETS], bucketSum:[F32,MAX_BUCKETS],
+    tR:[F32,MAX_TIERS], tInvM:[F32,MAX_TIERS], tVal:[F32,MAX_TIERS], tCR:[F32,MAX_TIERS], tCG:[F32,MAX_TIERS], tCB:[F32,MAX_TIERS], tFlags:[U8,MAX_TIERS],
+    colStart:[U32,GRID_CELLS+1], colItems:[U16,MAX_COL_REFS], cursor:[U32,GRID_CELLS],
+    events:[F32,MAX_EVENTS*EVENT_STRIDE], cfg:[F32,CFG_SIZE], stats:[F32,STATS_SIZE], gridInfo:[F32,4],
+  };
+  let off = LAYOUT_SIZE * 4; const offs = {};
+  for (const k in spec) { off = (off + 15) & ~15; offs[k] = off; off += spec[k][1] * spec[k][0].BYTES_PER_ELEMENT; }
+  const buffer = new ArrayBuffer((off + 65535) & ~65535);
+  const v = {}; for (const k in spec) v[k] = new spec[k][0](buffer, offs[k], spec[k][1]);
+  const layout = new U32(buffer, 0, LAYOUT_SIZE);
+  const { bX, bY, bVX, bVY, bR, bInvM, bVal, bGlow, bAge, bTier, bFlags, bGates, bCell, sortedIdx, cellStart, cellCount,
+    gridOcc, ballMat, ballCol, pegCol, pX, pY, pR, pGlow, pBaseR, pBaseG, pBaseB, pType, sAX, sAY, sBX, sBY, sRad, sE,
+    sCX, sCY, sHalf, sAng, sOmega, sBase, sAmp, sFreq, sPhase, sMult, sGlow, sKind, sGate, wX, wY, wStr, wInf, wHor,
+    bucketEdge, bucketCnt, bucketSum, tR, tInvM, tVal, tCR, tCG, tCB, tFlags, colStart, colItems, cursor, events, cfg,
+    stats, gridInfo } = v;
+
+  let nBalls = 0, nPegs = 0, nSegs = 0, nWells = 0, nBuckets = 0, nEvents = 0, shocksThisStep = 0, nGates = 0, simTime = 0;
+  const frand = Math.random;
+  const cellX = x => { const c = ((x - GRID_X0) * INV_CELL) | 0; return c < 0 ? 0 : (c > GRID_W - 1 ? GRID_W - 1 : c); };
+  const cellY = y => { const c = ((y - GRID_Y0) * INV_CELL) | 0; return c < 0 ? 0 : (c > GRID_H - 1 ? GRID_H - 1 : c); };
+  const clamp = (x, a, b) => x < a ? a : (x > b ? b : x);
+
+  function emit(type, x, y, a, b, c) {
+    if (nEvents >= MAX_EVENTS) { stats[S.EVENTS_DROPPED] += 1; return; }
+    const o = nEvents * EVENT_STRIDE;
+    events[o] = type; events[o+1] = x; events[o+2] = y; events[o+3] = a; events[o+4] = b; events[o+5] = c;
+    nEvents++;
+  }
+  function setDefaults() {
+    cfg[C.GX]=0; cfg[C.GY]=-18; cfg[C.BALL_E]=0.55; cfg[C.PEG_E]=0.5; cfg[C.BUMPER_KICK]=9; cfg[C.FRICTION]=0.04;
+    cfg[C.DRAG]=0.02; cfg[C.MAX_SPEED]=38; cfg[C.OC_CHANCE]=0; cfg[C.OC_RADIUS]=1.8; cfg[C.OC_FORCE]=9; cfg[C.CHAIN_N]=2;
+    cfg[C.CHAIN_R]=2.4; cfg[C.WELL_MULT]=3; cfg[C.BUMPER_VALUE]=5; cfg[C.CHAIN_VALUE]=0.5; cfg[C.BUCKET_Y]=-12.8;
+    cfg[C.DROP_X0]=-6; cfg[C.DROP_X1]=6; cfg[C.DROP_Y]=13.8; cfg[C.KILL_Y]=-17; cfg[C.HIT_SPEED]=0.6; cfg[C.GLOW_DECAY]=3.5;
+    cfg[C.BALL_Z]=0; cfg[C.MAX_AGE]=90; cfg[C.WALL_X]=9;
+    for (let t = 0; t < MAX_TIERS; t++) { tR[t]=0.22; tInvM[t]=1; tVal[t]=1; tCR[t]=tCG[t]=tCB[t]=1; tFlags[t]=0; }
+  }
+  function ps_layout() {
+    const L = layout;
+    L[0]=0x48434150; L[1]=3; L[2]=MAX_BALLS; L[3]=MAX_PEGS; L[4]=MAX_SEGS; L[5]=GRID_W; L[6]=GRID_H;
+    L[7]=MAX_EVENTS; L[8]=EVENT_STRIDE; L[9]=MAX_BUCKETS;
+    L[10]=offs.bX; L[11]=offs.bY; L[12]=offs.bVX; L[13]=offs.bVY; L[14]=offs.bR; L[15]=offs.bVal; L[16]=offs.bTier;
+    L[17]=offs.ballMat; L[18]=offs.ballCol; L[19]=offs.pegCol; L[20]=offs.pGlow; L[21]=offs.sAng; L[22]=offs.sGlow;
+    L[23]=offs.gridOcc; L[24]=offs.events; L[25]=offs.cfg; L[26]=offs.stats; L[27]=offs.bucketCnt; L[28]=offs.bucketSum;
+    L[29]=offs.cellCount; L[30]=offs.gridInfo; L[31]=CFG_SIZE; L[32]=STATS_SIZE;
+    L[33]=offs.sAX; L[34]=offs.sAY; L[35]=offs.sBX; L[36]=offs.sBY;
+    gridInfo[0]=GRID_X0; gridInfo[1]=GRID_Y0; gridInfo[2]=CELL; gridInfo[3]=STATIC_MARGIN;
+    return 0;
+  }
+  function ps_init() {
+    nBalls = nPegs = nSegs = nWells = nBuckets = nEvents = nGates = 0; simTime = 0;
+    stats.fill(0); setDefaults(); ps_layout();
+  }
+  function ps_reset_board() { nPegs = nSegs = nWells = nBuckets = nGates = 0; colStart.fill(0); }
+  function ps_add_peg(x, y, r, type, cr, cg, cb) {
+    if (nPegs >= MAX_PEGS) return -1;
+    const i = nPegs++;
+    pX[i]=x; pY[i]=y; pR[i]=r; pType[i]=type; pGlow[i]=0; pBaseR[i]=cr; pBaseG[i]=cg; pBaseB[i]=cb;
+    return i;
+  }
+  function addSegCommon(rad, e, kind) {
+    if (nSegs >= MAX_SEGS) return -1;
+    const i = nSegs++;
+    sRad[i]=rad; sE[i]=e; sKind[i]=kind; sOmega[i]=0; sAng[i]=0; sBase[i]=sAmp[i]=sFreq[i]=sPhase[i]=0;
+    sMult[i]=1; sGlow[i]=0; sGate[i]=0;
+    return i;
+  }
+  function segEndpoints(i) {
+    const c = Math.cos(sAng[i]), s = Math.sin(sAng[i]), h = sHalf[i];
+    sAX[i]=sCX[i]-c*h; sAY[i]=sCY[i]-s*h; sBX[i]=sCX[i]+c*h; sBY[i]=sCY[i]+s*h;
+  }
+  function ps_add_seg(ax, ay, bx, by, rad, e) {
+    const i = addSegCommon(rad, e, 0); if (i < 0) return -1;
+    sAX[i]=ax; sAY[i]=ay; sBX[i]=bx; sBY[i]=by; sCX[i]=(ax+bx)/2; sCY[i]=(ay+by)/2;
+    sHalf[i] = 0.5 * Math.hypot(bx - ax, by - ay);
+    return i;
+  }
+  function ps_add_rotor(cx, cy, half, rad, angle, omega, mult, e) {
+    const i = addSegCommon(rad, e, 1); if (i < 0) return -1;
+    sCX[i]=cx; sCY[i]=cy; sHalf[i]=half; sAng[i]=angle; sOmega[i]=omega; sMult[i]=mult;
+    if (mult > 1 && nGates < 8) sGate[i] = 1 << nGates++;
+    segEndpoints(i); return i;
+  }
+  function ps_add_paddle(cx, cy, half, rad, base, amp, freq, phase, e) {
+    const i = addSegCommon(rad, e, 2); if (i < 0) return -1;
+    sCX[i]=cx; sCY[i]=cy; sHalf[i]=half; sBase[i]=base; sAmp[i]=amp; sFreq[i]=freq; sPhase[i]=phase;
+    sAng[i] = base + amp * Math.sin(phase);
+    segEndpoints(i); return i;
+  }
+  function ps_add_well(x, y, strength, influence, horizon) {
+    if (nWells >= MAX_WELLS) return -1;
+    const i = nWells++; wX[i]=x; wY[i]=y; wStr[i]=strength; wInf[i]=influence; wHor[i]=horizon; return i;
+  }
+  function ps_set_bucket_count(n) { nBuckets = clamp(n, 0, MAX_BUCKETS); }
+  function ps_set_bucket_edge(i, x) { if (i >= 0 && i <= MAX_BUCKETS) bucketEdge[i] = x; }
+  function ps_set_tier(t, radius, invMass, value, r, g, b, flags) {
+    if (t < 0 || t >= MAX_TIERS) return;
+    tR[t]=clamp(radius, 0.05, STATIC_MARGIN); tInvM[t]=invMass; tVal[t]=value; tCR[t]=r; tCG[t]=g; tCB[t]=b; tFlags[t]=flags;
+  }
+  function ps_seed() {}
+  function binRange(ref, x0, y0, x1, y1, fill) {
+    const cx0 = cellX(x0 - STATIC_MARGIN), cx1 = cellX(x1 + STATIC_MARGIN);
+    const cy0 = cellY(y0 - STATIC_MARGIN), cy1 = cellY(y1 + STATIC_MARGIN);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const c = cy * GRID_W + cx;
+      if (!fill) { colStart[c + 1]++; continue; }
+      const slot = cursor[c]++;
+      if (slot < MAX_COL_REFS) colItems[slot] = ref;
+    }
+  }
+  function binAll(fill) {
+    for (let i = 0; i < nPegs; i++) binRange(i, pX[i]-pR[i], pY[i]-pR[i], pX[i]+pR[i], pY[i]+pR[i], fill);
+    for (let i = 0; i < nSegs; i++) {
+      if (sKind[i] === 0) {
+        binRange(SEG_REF + i, Math.min(sAX[i], sBX[i]) - sRad[i], Math.min(sAY[i], sBY[i]) - sRad[i],
+                 Math.max(sAX[i], sBX[i]) + sRad[i], Math.max(sAY[i], sBY[i]) + sRad[i], fill);
+      } else {
+        const e = sHalf[i] + sRad[i];
+        binRange(SEG_REF + i, sCX[i]-e, sCY[i]-e, sCX[i]+e, sCY[i]+e, fill);
+      }
+    }
+  }
+  function ps_build_static_grid() {
+    colStart.fill(0); binAll(false);
+    for (let c = 0; c < GRID_CELLS; c++) colStart[c + 1] += colStart[c];
+    for (let c = 0; c < GRID_CELLS; c++) cursor[c] = colStart[c];
+    binAll(true);
+    const total = colStart[GRID_CELLS];
+    stats[S.COL_REFS] = total;
+    if (total > MAX_COL_REFS) for (let c = 0; c <= GRID_CELLS; c++) if (colStart[c] > MAX_COL_REFS) colStart[c] = MAX_COL_REFS;
+    return total;
+  }
+  function ps_spawn(x, y, vx, vy, tier, valueMul) {
+    if (nBalls >= MAX_BALLS) return -1;
+    tier = clamp(tier | 0, 0, MAX_TIERS - 1);
+    const i = nBalls++;
+    bX[i]=x; bY[i]=y; bVX[i]=vx; bVY[i]=vy; bR[i]=tR[tier]; bInvM[i]=tInvM[tier]; bVal[i]=tVal[tier]*valueMul;
+    bGlow[i]=1; bAge[i]=0; bTier[i]=tier; bFlags[i]=0; bGates[i]=0;
+    stats[S.SPAWNED] += 1; return i;
+  }
+  function copyBall(d, s) {
+    bX[d]=bX[s]; bY[d]=bY[s]; bVX[d]=bVX[s]; bVY[d]=bVY[s]; bR[d]=bR[s]; bInvM[d]=bInvM[s]; bVal[d]=bVal[s];
+    bGlow[d]=bGlow[s]; bAge[d]=bAge[s]; bTier[d]=bTier[s]; bFlags[d]=bFlags[s]; bGates[d]=bGates[s];
+  }
+  function killBall(i) { const last = --nBalls; if (i !== last) copyBall(i, last); stats[S.KILLED] += 1; }
+  function updateKinematics(h) {
+    for (let i = 0; i < nSegs; i++) {
+      if (sKind[i] === 1) {
+        sAng[i] += sOmega[i] * h;
+        if (sAng[i] > 6.28318530718) sAng[i] -= 6.28318530718;
+        if (sAng[i] < -6.28318530718) sAng[i] += 6.28318530718;
+        segEndpoints(i);
+      } else if (sKind[i] === 2) {
+        const ph = sFreq[i] * simTime + sPhase[i];
+        sAng[i] = sBase[i] + sAmp[i] * Math.sin(ph);
+        sOmega[i] = sAmp[i] * sFreq[i] * Math.cos(ph);
+        segEndpoints(i);
+      }
+    }
+  }
+  function warpBall(i) {
+    const fx = bX[i], fy = bY[i], x0 = cfg[C.DROP_X0], x1 = cfg[C.DROP_X1];
+    bX[i] = x0 + (x1 - x0) * frand(); bY[i] = cfg[C.DROP_Y];
+    bVX[i] = (frand() - 0.5) * 3; bVY[i] = 0;
+    bVal[i] *= cfg[C.WELL_MULT]; bFlags[i] |= 1; bGlow[i] = 1;
+    emit(E.WARP, fx, fy, bX[i], bY[i], bVal[i]);
+  }
+  function integrate(h) {
+    const gx = cfg[C.GX], gy = cfg[C.GY], damp = Math.max(0, 1 - cfg[C.DRAG] * h);
+    const vmax = cfg[C.MAX_SPEED], vmax2 = vmax * vmax;
+    for (let i = 0; i < nBalls; i++) {
+      let vx = bVX[i] + gx * h, vy = bVY[i] + gy * h;
+      if (!(bFlags[i] & 1)) {
+        for (let w = 0; w < nWells; w++) {
+          const dx = wX[w] - bX[i], dy = wY[w] - bY[i], d2 = dx*dx + dy*dy, inf = wInf[w];
+          if (d2 >= inf * inf) continue;
+          const d = Math.sqrt(d2) + 1e-4;
+          if (d < wHor[w]) { warpBall(i); vx = bVX[i]; vy = bVY[i]; break; }
+          const a = wStr[w] / (d2 + 0.3) * (1 - d / inf);
+          vx += (dx / d * a - dy / d * a * 0.6) * h;
+          vy += (dy / d * a + dx / d * a * 0.6) * h;
+        }
+      }
+      vx *= damp; vy *= damp;
+      const s2 = vx*vx + vy*vy;
+      if (s2 > vmax2) { const k = vmax / Math.sqrt(s2); vx *= k; vy *= k; }
+      bVX[i] = vx; bVY[i] = vy; bX[i] += vx * h; bY[i] += vy * h; bAge[i] += h;
+    }
+  }
+  function buildBallGrid() {
+    cellCount.fill(0);
+    for (let i = 0; i < nBalls; i++) { const c = cellY(bY[i]) * GRID_W + cellX(bX[i]); bCell[i] = c; cellCount[c]++; }
+    let run = 0;
+    for (let c = 0; c < GRID_CELLS; c++) { cellStart[c] = run; run += cellCount[c]; }
+    cellStart[GRID_CELLS] = run;
+    for (let i = 0; i < nBalls; i++) sortedIdx[cellStart[bCell[i]]++] = i;
+    for (let c = 0; c < GRID_CELLS; c++) cellStart[c] -= cellCount[c];
+  }
+  function resolvePair(i, j, e) {
+    const dx = bX[j] - bX[i], dy = bY[j] - bY[i], rr = bR[i] + bR[j], d2 = dx*dx + dy*dy;
+    if (d2 >= rr * rr) return;
+    let d, nx, ny;
+    if (d2 < 1e-10) { const a = frand() * 6.2831853; nx = Math.cos(a); ny = Math.sin(a); d = 0; }
+    else { d = Math.sqrt(d2); nx = dx / d; ny = dy / d; }
+    const wi = bInvM[i], wj = bInvM[j], ws = wi + wj;
+    if (ws <= 0) return;
+    const pen = (rr - d) / ws;
+    bX[i] -= nx*pen*wi; bY[i] -= ny*pen*wi; bX[j] += nx*pen*wj; bY[j] += ny*pen*wj;
+    const rvn = (bVX[j] - bVX[i]) * nx + (bVY[j] - bVY[i]) * ny;
+    if (rvn < 0) {
+      const J = -(1 + e) * rvn / ws;
+      bVX[i] -= nx*J*wi; bVY[i] -= ny*J*wi; bVX[j] += nx*J*wj; bVY[j] += ny*J*wj;
+    }
+    stats[S.BALL_CONTACTS] += 1;
+  }
+  const OX = [1, -1, 0, 1], OY = [0, 1, 1, 1];
+  function collideBalls() {
+    const e = cfg[C.BALL_E];
+    for (let cy = 0; cy < GRID_H; cy++) for (let cx = 0; cx < GRID_W; cx++) {
+      const c = cy * GRID_W + cx, s0 = cellStart[c], n0 = cellCount[c];
+      if (!n0) continue;
+      for (let a = 0; a < n0; a++) {
+        const i = sortedIdx[s0 + a];
+        for (let b = a + 1; b < n0; b++) resolvePair(i, sortedIdx[s0 + b], e);
+        for (let k = 0; k < 4; k++) {
+          const nx = cx + OX[k], ny = cy + OY[k];
+          if (nx < 0 || nx >= GRID_W || ny >= GRID_H) continue;
+          const nc = ny * GRID_W + nx, s1 = cellStart[nc], n1 = cellCount[nc];
+          for (let b = 0; b < n1; b++) resolvePair(i, sortedIdx[s1 + b], e);
+        }
+      }
+    }
+  }
+  function overcharge(p, ball) {
+    if (shocksThisStep >= MAX_SHOCKS_PER_STEP) return;
+    shocksThisStep++; stats[S.SHOCKS] += 1;
+    const R = cfg[C.OC_RADIUS], F = cfg[C.OC_FORCE], px = pX[p], py = pY[p];
+    emit(E.SHOCK, px, py, R, 0, 0);
+    const cx0 = cellX(px - R), cx1 = cellX(px + R), cy0 = cellY(py - R), cy1 = cellY(py + R);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const c = cy * GRID_W + cx, s = cellStart[c], n = cellCount[c];
+      for (let k = 0; k < n; k++) {
+        const j = sortedIdx[s + k];
+        if (j >= nBalls) continue;
+        const dx = bX[j] - px, dy = bY[j] - py, d2 = dx*dx + dy*dy;
+        if (d2 >= R * R || d2 < 1e-8) continue;
+        const d = Math.sqrt(d2), f = F * (1 - d / R) * bInvM[j];
+        bVX[j] += dx / d * f; bVY[j] += dy / d * f; bGlow[j] = 1;
+      }
+    }
+    const visited = [p], hops = clamp(cfg[C.CHAIN_N] | 0, 0, MAX_CHAIN);
+    const cr2 = cfg[C.CHAIN_R] * cfg[C.CHAIN_R], value = bVal[ball] * cfg[C.CHAIN_VALUE];
+    let cur = p;
+    for (let h = 0; h < hops; h++) {
+      let best = -1, bestD = cr2;
+      for (let q = 0; q < nPegs; q++) {
+        if (pType[q] !== 0 || visited.includes(q)) continue;
+        const dx = pX[q] - pX[cur], dy = pY[q] - pY[cur], d2 = dx*dx + dy*dy;
+        if (d2 < bestD) { bestD = d2; best = q; }
+      }
+      if (best < 0) break;
+      pGlow[best] = 1; stats[S.PEG_VALUE] += value;
+      emit(E.ARC, pX[cur], pY[cur], pX[best], pY[best], value);
+      visited.push(best); cur = best;
+    }
+  }
+  function splitBall(i) {
+    if (nBalls >= MAX_BALLS) return;
+    bFlags[i] |= 2;
+    const j = nBalls++;
+    copyBall(j, i);
+    bVX[j] = -bVX[i] + (frand() - 0.5) * 2;
+    bX[j] += (bVX[j] >= 0 ? 1 : -1) * bR[i] * 0.5;
+    stats[S.SPAWNED] += 1;
+    emit(E.SPLIT, bX[i], bY[i], bTier[i], bVal[i], 0);
+  }
+  function collideStatic() {
+    const pegE = cfg[C.PEG_E], kick = cfg[C.BUMPER_KICK], fr = 1 - cfg[C.FRICTION], hitSpeed = cfg[C.HIT_SPEED];
+    const bumperValue = cfg[C.BUMPER_VALUE], ocChance = cfg[C.OC_CHANCE], wallX = cfg[C.WALL_X];
+    for (let i = 0; i < nBalls; i++) {
+      let x = bX[i], y = bY[i], vx = bVX[i], vy = bVY[i];
+      const r = bR[i], c = cellY(y) * GRID_W + cellX(x), s = colStart[c], e = colStart[c + 1];
+      for (let k = s; k < e; k++) {
+        const ref = colItems[k];
+        if (ref < SEG_REF) {
+          const dx = x - pX[ref], dy = y - pY[ref], rr = r + pR[ref], d2 = dx*dx + dy*dy;
+          if (d2 >= rr * rr || d2 < 1e-12) continue;
+          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+          x += nx * (rr - d); y += ny * (rr - d);
+          const vn = vx * nx + vy * ny;
+          stats[S.STATIC_CONTACTS] += 1;
+          if (vn >= 0) continue;
+          const bumper = pType[ref] === 1;
+          const tx = vx - vn * nx, ty = vy - vn * ny, el = bumper ? 0.9 : pegE;
+          vx = tx * fr - el * vn * nx; vy = ty * fr - el * vn * ny;
+          if (bumper) { vx += nx * kick; vy += ny * kick; }
+          else { const j = (frand() - 0.5) * 0.25; vx += -ny * j; vy += nx * j; }
+          if (-vn > hitSpeed || bumper) {
+            pGlow[ref] = 1; bGlow[i] = Math.min(1, bGlow[i] + 0.5);
+            const val = bVal[i] * (bumper ? bumperValue : 1);
+            stats[S.PEG_VALUE] += val;
+            emit(bumper ? E.BUMPER : E.PEG, pX[ref], pY[ref], ref, val, -vn);
+            if (bumper) {
+              if ((tFlags[bTier[i]] & 1) && !(bFlags[i] & 2)) { bX[i]=x; bY[i]=y; bVX[i]=vx; bVY[i]=vy; splitBall(i); }
+            } else if (ocChance > 0 && frand() < ocChance) {
+              bX[i]=x; bY[i]=y; bVX[i]=vx; bVY[i]=vy;
+              overcharge(ref, i);
+              vx = bVX[i]; vy = bVY[i];
+            }
+          }
+        } else {
+          const sg = ref - SEG_REF;
+          const ax = sAX[sg], ay = sAY[sg], abx = sBX[sg] - ax, aby = sBY[sg] - ay, len2 = abx*abx + aby*aby;
+          const t = len2 > 1e-12 ? clamp(((x - ax) * abx + (y - ay) * aby) / len2, 0, 1) : 0;
+          const qx = ax + abx * t, qy = ay + aby * t;
+          const dx = x - qx, dy = y - qy, rr = r + sRad[sg], d2 = dx*dx + dy*dy;
+          if (d2 >= rr * rr) continue;
+          const d = Math.sqrt(d2); let nx, ny;
+          if (d < 1e-6) { const l = Math.sqrt(len2) + 1e-9; nx = -aby / l; ny = abx / l; } else { nx = dx / d; ny = dy / d; }
+          x += nx * (rr - d); y += ny * (rr - d);
+          const w = sKind[sg] === 0 ? 0 : sOmega[sg];
+          const svx = -w * (qy - sCY[sg]), svy = w * (qx - sCX[sg]);
+          const rvx = vx - svx, rvy = vy - svy, vn = rvx * nx + rvy * ny;
+          stats[S.STATIC_CONTACTS] += 1;
+          if (vn < 0) {
+            const tx = rvx - vn * nx, ty = rvy - vn * ny, el = sE[sg];
+            vx = svx + tx * fr - el * vn * nx; vy = svy + ty * fr - el * vn * ny;
+            sGlow[sg] = Math.min(1, sGlow[sg] + 0.35);
+          }
+          const gbit = sGate[sg];
+          if (gbit && !(bGates[i] & gbit)) {
+            bGates[i] |= gbit; bVal[i] *= sMult[sg]; bGlow[i] = 1; sGlow[sg] = 1;
+            emit(E.GATE, qx, qy, sg, bVal[i], sMult[sg]);
+          }
+        }
+      }
+      if (x < -wallX + r) { x = -wallX + r; if (vx < 0) vx = -vx * pegE; }
+      if (x > wallX - r) { x = wallX - r; if (vx > 0) vx = -vx * pegE; }
+      bX[i] = x; bY[i] = y; bVX[i] = vx; bVY[i] = vy;
+    }
+  }
+  function scoreAndCull() {
+    const bucketY = cfg[C.BUCKET_Y], killY = cfg[C.KILL_Y], maxAge = cfg[C.MAX_AGE];
+    for (let i = nBalls - 1; i >= 0; i--) {
+      const x = bX[i], y = bY[i];
+      if (x !== x || y !== y) { killBall(i); continue; }
+      if (y < bucketY && nBuckets > 0 && x >= bucketEdge[0] && x <= bucketEdge[nBuckets]) {
+        let k = 0; while (k < nBuckets - 1 && x > bucketEdge[k + 1]) k++;
+        bucketCnt[k] += 1; bucketSum[k] += bVal[i];
+        emit(E.BUCKET, x, y, k, bVal[i], bTier[i]);
+        killBall(i); continue;
+      }
+      if (y < killY || y > 30 || x < -14 || x > 14 || bAge[i] > maxAge) killBall(i);
+    }
+  }
+  function writeRender(frameDt) {
+    const z = cfg[C.BALL_Z], decay = Math.max(0, 1 - cfg[C.GLOW_DECAY] * frameDt);
+    for (let i = 0; i < nBalls; i++) {
+      const o = i * 16, s = bR[i];
+      ballMat[o]=s; ballMat[o+1]=0; ballMat[o+2]=0; ballMat[o+3]=0;
+      ballMat[o+4]=0; ballMat[o+5]=s; ballMat[o+6]=0; ballMat[o+7]=0;
+      ballMat[o+8]=0; ballMat[o+9]=0; ballMat[o+10]=s; ballMat[o+11]=0;
+      ballMat[o+12]=bX[i]; ballMat[o+13]=bY[i]; ballMat[o+14]=z; ballMat[o+15]=1;
+      bGlow[i] *= decay;
+      const t = bTier[i], g = 1 + bGlow[i] * 2.5, q = i * 3;
+      ballCol[q] = tCR[t] * g; ballCol[q+1] = tCG[t] * g; ballCol[q+2] = tCB[t] * g;
+    }
+    for (let p = 0; p < nPegs; p++) {
+      pGlow[p] *= decay;
+      const g = 0.3 + pGlow[p] * 4, q = p * 3;
+      pegCol[q] = pBaseR[p] * g; pegCol[q+1] = pBaseG[p] * g; pegCol[q+2] = pBaseB[p] * g;
+    }
+    for (let sg = 0; sg < nSegs; sg++) sGlow[sg] *= decay;
+  }
+  function gridTelemetry() {
+    let occ = 0, mx = 0;
+    for (let c = 0; c < GRID_CELLS; c++) {
+      const n = cellCount[c]; gridOcc[c] = n > 255 ? 255 : n;
+      if (n) { occ++; if (n > mx) mx = n; }
+    }
+    stats[S.OCC_CELLS] = occ; stats[S.OCC_MAX] = mx;
+  }
+  function ps_step(h, substeps) {
+    nEvents = 0; shocksThisStep = 0;
+    stats[S.BALL_CONTACTS] = stats[S.STATIC_CONTACTS] = stats[S.PEG_VALUE] = 0;
+    stats[S.EVENTS_DROPPED] = stats[S.SHOCKS] = stats[S.SPAWNED] = stats[S.KILLED] = 0;
+    bucketCnt.fill(0); bucketSum.fill(0);
+    for (let s = 0; s < substeps; s++) {
+      simTime += h;
+      updateKinematics(h); integrate(h); buildBallGrid(); collideBalls(); collideStatic(); scoreAndCull();
+    }
+    if (substeps === 0) buildBallGrid();
+    gridTelemetry();
+    writeRender(h * substeps);
+    stats[S.BALLS] = nBalls; stats[S.EVENTS] = nEvents; stats[S.SIM_TIME] = simTime; stats[S.SUBSTEPS] = substeps;
+    return nEvents;
+  }
+  return {
+    memory: { buffer }, ps_layout, ps_init, ps_reset_board, ps_add_peg, ps_add_seg, ps_add_rotor, ps_add_paddle,
+    ps_add_well, ps_set_bucket_count, ps_set_bucket_edge, ps_set_tier, ps_seed, ps_build_static_grid, ps_spawn,
+    ps_clear_balls: () => { nBalls = 0; }, ps_ball_count: () => nBalls, ps_peg_count: () => nPegs,
+    ps_seg_count: () => nSegs, ps_step,
+  };
+}
+/* </physics-js> */
+
+// ============================================================================
+//  WASM loader + bridge (identical view code for both backends)
+// ============================================================================
+const API_NAMES = ['ps_layout','ps_init','ps_reset_board','ps_add_peg','ps_add_seg','ps_add_rotor','ps_add_paddle',
+  'ps_add_well','ps_set_bucket_count','ps_set_bucket_edge','ps_set_tier','ps_seed','ps_build_static_grid','ps_spawn',
+  'ps_clear_balls','ps_ball_count','ps_peg_count','ps_seg_count','ps_step'];
+
+async function loadWasmPhysics() {
+  let bytes = null, source = '';
+  const b64 = (document.getElementById('physics-wasm')?.textContent || '').trim();
+  if (b64) { bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); source = 'embedded base64'; }
+  else if (location.protocol.startsWith('http')) {
+    try { const r = await fetch('physics.wasm'); if (r.ok) { bytes = new Uint8Array(await r.arrayBuffer()); source = 'physics.wasm'; } }
+    catch { /* no sidecar file */ }
+  }
+  if (!bytes) return { api: null, why: location.protocol.startsWith('http') ? 'no embedded or ./physics.wasm binary' : 'no embedded binary (file://)' };
+  try {
+    const mod = await WebAssembly.compile(bytes);
+    const imports = {}; let importedMem = null;
+    for (const imp of WebAssembly.Module.imports(mod)) {          // stub whatever WASI/env the toolchain asked for
+      imports[imp.module] ??= {};
+      if (imp.kind === 'function') imports[imp.module][imp.name] = () => 0;
+      else if (imp.kind === 'memory') imports[imp.module][imp.name] = importedMem = new WebAssembly.Memory({ initial: 512, maximum: 32768 });
+    }
+    const inst = await WebAssembly.instantiate(mod, imports);
+    const ex = inst.exports;
+    ex._initialize?.();
+    const api = { memory: ex.memory || importedMem };
+    for (const n of API_NAMES) { api[n] = ex[n] || ex['_' + n]; if (!api[n]) throw new Error('missing export ' + n); }
+    return { api, why: source };
+  } catch (err) {
+    console.warn('[reef] WASM physics failed, using JS fallback:', err);
+    return { api: null, why: 'WASM error: ' + err.message };
+  }
+}
+
+class PhysicsBridge {
+  constructor(api, kind) {
+    this.api = api; this.kind = kind; this.listeners = [];
+    api.ps_init(1234567);
+    this.layoutPtr = api.ps_layout() >>> 0;
+    this.buf = null;
+    this.refresh(true);
+  }
+  // Re-acquire every typed view if the linear memory grew (old ArrayBuffer is detached).
+  refresh(force = false) {
+    const buf = this.api.memory.buffer;
+    if (!force && buf === this.buf) return false;
+    this.buf = buf;
+    const L = new Uint32Array(buf, this.layoutPtr, 64);
+    if (L[0] !== 0x48434150) throw new Error('physics layout magic mismatch');
+    const MB = L[2], MP = L[3], MS = L[4], GW = L[5], GH = L[6], ME = L[7], ES = L[8], MBK = L[9];
+    Object.assign(this, { MAX_BALLS: MB, MAX_PEGS: MP, MAX_SEGS: MS, GRID_W: GW, GRID_H: GH, MAX_EVENTS: ME, EVENT_STRIDE: ES });
+    const f = (p, n) => new Float32Array(buf, p, n);
+    this.bX = f(L[10], MB); this.bY = f(L[11], MB); this.bVX = f(L[12], MB); this.bVY = f(L[13], MB);
+    this.bR = f(L[14], MB); this.bVal = f(L[15], MB); this.bTier = new Uint8Array(buf, L[16], MB);
+    this.ballMat = f(L[17], MB * 16); this.ballCol = f(L[18], MB * 3); this.pegCol = f(L[19], MP * 3);
+    this.pGlow = f(L[20], MP); this.sAng = f(L[21], MS); this.sGlow = f(L[22], MS);
+    this.gridOcc = new Uint8Array(buf, L[23], GW * GH);
+    this.events = f(L[24], ME * ES); this.cfg = f(L[25], L[31]); this.stats = f(L[26], L[32]);
+    this.bucketCnt = f(L[27], MBK); this.bucketSum = f(L[28], MBK);
+    this.cellCount = new Uint32Array(buf, L[29], GW * GH); this.gridInfo = f(L[30], 4);
+    this.sAX = f(L[33], MS); this.sAY = f(L[34], MS); this.sBX = f(L[35], MS); this.sBY = f(L[36], MS);
+    for (const cb of this.listeners) cb(this);
+    return true;
+  }
+  step(h, n) { const ne = this.api.ps_step(h, n); this.refresh(); return ne; }
+  get count() { return this.stats[PS.ST.BALLS] | 0; }
+}
+
+// ============================================================================
+//  Game data
+// ============================================================================
+const TIERS = [
+  { name: 'Spore Pearl',    r: 0.22, invM: 1.0,  value: 1,   color: [0.20, 1.00, 0.85], flags: 0, cost: 0,     blurb: 'Glowing reef spore.' },
+  { name: 'Nautilus Glass', r: 0.24, invM: 0.7,  value: 4,   color: [0.30, 0.55, 1.00], flags: 0, cost: 400,   blurb: 'Heavier, ×4 value.' },
+  { name: 'Abyssal Iron',   r: 0.26, invM: 0.35, value: 15,  color: [1.00, 0.50, 0.18], flags: 0, cost: 12e3,  blurb: 'Dense ballast, ×15 value.' },
+  { name: 'Mitosis Orb',    r: 0.25, invM: 0.8,  value: 60,  color: [1.00, 0.28, 0.85], flags: 1, cost: 3e5,   blurb: 'Splits in two on bumpers.' },
+  { name: 'Leviathan Core', r: 0.33, invM: 0.25, value: 250, color: [1.00, 0.92, 0.40], flags: 1, cost: 8e6,   blurb: 'Huge, splitting, ×250.' },
+];
+const MUTATIONS = [
+  'Base reef: pegs, anemone bumpers, two ×2 kelp gates.',
+  'Maelstrom Vent: a gravity well that warps balls to the top at ×3 value.',
+  'Tidal Paddles + Trench Gate (×3) awaken.',
+  'Twin Maelstroms; every gate gains +1×.',
+  'Jackpot Trench: the centre bucket becomes ×40.',
+  'Anemone Bloom: bumpers pay ×10 and kick harder.',
+  'Abyssal Drift: the reef reshuffles itself on every ascension.',
+];
+const PEG_SCALE = 0.1;             // lumens per bounce, per unit of ball value
+const ASCEND_AT = 1e6;
+
+const rateOf = l => l === 0 ? 0.35 : 0.35 + 0.55 * l;
+const ocChance = l => 0.025 * l;
+const chainOf = l => l ? 1 + Math.floor(l / 2) : 0;
+const feverDur = l => 6 + 1.5 * l;
+const feverMultOf = l => 2 + 0.25 * l;
+const UPGRADES = [
+  { id: 'drop', name: 'Spore Vents', max: 40, cost: l => 12 * 1.55 ** l,
+    eff: l => `Auto-drop ${rateOf(l).toFixed(2)}/s → ${rateOf(l + 1).toFixed(2)}/s` },
+  { id: 'tier', name: 'Pearl Forge', max: TIERS.length - 1, cost: l => TIERS[l + 1]?.cost ?? Infinity,
+    eff: l => TIERS[l + 1] ? `Now: ${TIERS[l].name}. Next: ${TIERS[l + 1].name} — ${TIERS[l + 1].blurb}` : `Max: ${TIERS[l].name}` },
+  { id: 'glow', name: 'Bioluminescence', max: 60, cost: l => 30 * 1.75 ** l,
+    eff: l => `Bounce value ×${fmt(1.4 ** l)} → ×${fmt(1.4 ** (l + 1))}` },
+  { id: 'depth', name: 'Brine Pressure', max: 60, cost: l => 60 * 1.85 ** l,
+    eff: l => `Bucket value ×${fmt(1.3 ** l)} → ×${fmt(1.3 ** (l + 1))}` },
+  { id: 'overcharge', name: 'Peg Overcharge', max: 12, cost: l => 250 * 2.1 ** l,
+    eff: l => `${(ocChance(l) * 100).toFixed(1)}% shockwave, ${chainOf(l)}-hop lightning → ${(ocChance(l + 1) * 100).toFixed(1)}%, ${chainOf(l + 1)}-hop` },
+  { id: 'fever', name: 'Multiball Fever', max: 10, cost: l => 500 * 2.3 ** l,
+    eff: l => l ? `${feverDur(l).toFixed(1)}s fever, ×${feverMultOf(l).toFixed(2)} value, triple drops` : 'Unlock the fever meter (fills from bucket scores)' },
+];
+
+const SUF = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+function fmt(n) {
+  if (!isFinite(n)) return '∞';
+  if (n < 1000) return n < 10 ? (Math.round(n * 100) / 100).toString() : Math.floor(n).toString();
+  const e = Math.floor(Math.log10(n) / 3);
+  return e < SUF.length ? (n / 10 ** (3 * e)).toFixed(2) + SUF[e] : n.toExponential(2);
+}
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------------------------------------------------------------- save state
+const SAVE_KEY = 'abyssal-lantern-reef-v1';
+const freshState = () => ({ lumens: 0, runEarned: 0, totalEarned: 0, pearls: 0, ascensions: 0, fever: 0, muted: false,
+  up: { drop: 0, tier: 0, glow: 0, depth: 0, overcharge: 0, fever: 0 } });
+let state = freshState();
+try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) state = { ...state, ...s, up: { ...state.up, ...s.up } }; } catch {}
+const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {} };
+setInterval(save, 5000);
+addEventListener('beforeunload', save);
+
+// ============================================================================
+//  Renderer, scene, post-processing
+// ============================================================================
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.info.autoReset = false;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x01060d);
+scene.fog = new THREE.FogExp2(0x010810, 0.006);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.target.set(0, -0.5, 0);
+controls.enablePan = false;
+const camLimits = () => {
+  const dev = document.body.classList.contains('dev');
+  controls.minAzimuthAngle = dev ? -Infinity : -0.55; controls.maxAzimuthAngle = dev ? Infinity : 0.55;
+  controls.minPolarAngle = dev ? 0.05 : 1.05; controls.maxPolarAngle = dev ? Math.PI - 0.05 : 2.05;
+  controls.minDistance = 14; controls.maxDistance = 95; controls.enablePan = dev;
+};
+function fitCamera() {
+  const fov = THREE.MathUtils.degToRad(camera.fov), aspect = innerWidth / innerHeight;
+  const needH = 33, needW = 21;
+  const d = Math.max(needH / 2 / Math.tan(fov / 2), needW / 2 / Math.tan(fov / 2) / aspect);
+  camera.position.set(0, -2.5, d);
+  controls.update();
+}
+camLimits(); fitCamera();
+
+const world = new THREE.Group(); scene.add(world);
+
+scene.add(new THREE.HemisphereLight(0x3aa8ff, 0x0a0018, 0.55));
+const key = new THREE.DirectionalLight(0xbfe9ff, 1.4); key.position.set(-8, 14, 20); scene.add(key);
+const rim = new THREE.DirectionalLight(0xff5fd0, 0.6); rim.position.set(10, -6, 8); scene.add(rim);
+const chuteLight = new THREE.PointLight(0x40fff0, 25, 14, 1.6); chuteLight.position.set(0, 14, 2.5); world.add(chuteLight);
+const flashLight = new THREE.PointLight(0xffffff, 0, 16, 1.5); flashLight.position.set(0, -12, 3); world.add(flashLight);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.38, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  bloom.setSize(innerWidth, innerHeight); fitCamera();
+});
+
+// Emissive driven by instance colour (lets the physics core light pegs/balls up with zero copies).
+function emissiveFromInstanceColor(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\n  totalEmissiveRadiance *= vColor;\n#endif');
+  };
+  return mat;
+}
+
+// ---------------------------------------------------------------- backdrop
+const backUniforms = { uTime: { value: 0 }, uFever: { value: 0 } };
+const backplate = new THREE.Mesh(new THREE.PlaneGeometry(19.2, 31.5), new THREE.ShaderMaterial({
+  uniforms: backUniforms,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: `
+    varying vec2 vUv; uniform float uTime; uniform float uFever;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    void main(){
+      vec2 p = vUv * vec2(5.0, 8.2);
+      float c = 0.0;
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        p += vec2(sin(p.y*1.35 + uTime*0.35 + fi), cos(p.x*1.15 - uTime*0.28 + fi*1.7)) * 0.42;
+        c += abs(sin(p.x) * sin(p.y));
+      }
+      c = pow(1.0 - c / 3.0, 7.0);
+      vec3 deep = mix(vec3(0.004,0.012,0.03), vec3(0.01,0.08,0.11), vUv.y);
+      vec3 tint = mix(vec3(0.15,0.95,0.9), vec3(1.0,0.25,0.85), uFever);
+      vec2 g = fract(vUv * vec2(18.0, 29.5)) - 0.5;
+      float dots = smoothstep(0.09, 0.0, length(g)) * step(0.82, hash(floor(vUv * vec2(18.0, 29.5))));
+      float vig = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x) * smoothstep(0.0, 0.08, vUv.y);
+      vec3 col = deep + tint * (c * 0.22 + dots * 0.18) * vig;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+}));
+backplate.position.set(0, 0.25, -0.75);
+world.add(backplate);
+
+// Plankton field + drifting lantern jellies (decor)
+const plankton = (() => {
+  const N = 2200, pos = new Float32Array(N * 3), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    pos[i*3] = (Math.random() - 0.5) * 120; pos[i*3+1] = (Math.random() - 0.5) * 80; pos[i*3+2] = -60 + Math.random() * 75;
+    seed[i] = Math.random() * 100;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uTime: backUniforms.uTime, uFever: backUniforms.uFever }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float seed; uniform float uTime; varying float vA; varying float vS;
+      void main(){ vec3 p = position; p.y += mod(uTime*0.4 + seed, 80.0) - 40.0; p.x += sin(uTime*0.2 + seed)*1.5;
+        vec4 mv = modelViewMatrix * vec4(p,1.0); gl_Position = projectionMatrix * mv;
+        float big = step(0.985, fract(seed*7.13)); vS = big;
+        gl_PointSize = (big > 0.5 ? 220.0 : 26.0) / -mv.z; vA = 0.35 + 0.65*sin(uTime*1.7 + seed*3.0)*0.5 + 0.3; }`,
+    fragmentShader: `varying float vA; varying float vS; uniform float uFever;
+      void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d);
+        vec3 c = vS > 0.5 ? mix(vec3(0.6,0.3,1.0), vec3(1.0,0.4,0.8), uFever) : mix(vec3(0.3,1.0,0.9), vec3(1.0,0.5,0.9), uFever);
+        gl_FragColor = vec4(c * a * vA * (vS > 0.5 ? 0.35 : 0.8), a * vA); }`,
+  });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts); return pts;
+})();
+
+// ============================================================================
+//  Physics backend
+// ============================================================================
+const wasmResult = await loadWasmPhysics();
+const backends = { wasm: wasmResult.api ? new PhysicsBridge(wasmResult.api, 'WASM (C++)') : null, js: null };
+let phys = backends.wasm || (backends.js = new PhysicsBridge(createJsPhysics(), 'JS fallback'));
+const backendNote = wasmResult.api ? wasmResult.why : `JS fallback — ${wasmResult.why}`;
+console.info('[reef] physics backend:', phys.kind, '·', backendNote);
+
+const physParams = {           // dev-tweakable; pushed into cfg every frame
+  gravityX: 0, gravityY: -18, ballRestitution: 0.55, pegRestitution: 0.5, bumperKick: 9, friction: 0.04,
+  timeScale: 1, substepHz: 240, maxSubsteps: 48, autoDrop: true,
+};
+function applyCfg() {
+  const c = phys.cfg, C = PS.CFG, u = state.up, mut = mutationLevel();
+  c[C.GX] = physParams.gravityX; c[C.GY] = physParams.gravityY;
+  c[C.BALL_E] = physParams.ballRestitution; c[C.PEG_E] = physParams.pegRestitution;
+  c[C.BUMPER_KICK] = physParams.bumperKick + (mut >= 5 ? 4 : 0); c[C.FRICTION] = physParams.friction;
+  c[C.BUMPER_VALUE] = mut >= 5 ? 10 : 5;
+  c[C.OC_CHANCE] = ocChance(u.overcharge); c[C.CHAIN_N] = chainOf(u.overcharge);
+  c[C.OC_RADIUS] = 1.6 + 0.08 * u.overcharge; c[C.OC_FORCE] = 8 + 0.5 * u.overcharge;
+}
+function pushTiers(p) {
+  TIERS.forEach((t, i) => p.api.ps_set_tier(i, t.r, t.invM, t.value, t.color[0], t.color[1], t.color[2], t.flags));
+}
+
+// ============================================================================
+//  Board: spec -> physics + visuals
+// ============================================================================
+const W = 9, TOP = 15, BOT = -14.5, BUCKET_TOP = -10.8;
+function mutationLevel() { return Math.min(state.ascensions, MUTATIONS.length - 1); }
+
+function buildBoardSpec(mut, seed) {
+  const R = mulberry32(seed);
+  const s = { pegs: [], bumpers: [], walls: [], rotors: [], paddles: [], wells: [], edges: [], mults: [] };
+  s.walls.push([-W, BOT, -W, TOP, 0.12], [W, BOT, W, TOP, 0.12], [-W, TOP, W, TOP, 0.12], [-W, BOT, W, BOT, 0.12]);
+  s.walls.push([-W, 11.6, -6.9, 14.3, 0.12], [W, 11.6, 6.9, 14.3, 0.12]);                 // funnel shoulders
+  const nB = 9, base = [20, 6, 2, 1, 0.5, 1, 2, 6, 20];
+  for (let i = 0; i <= nB; i++) s.edges.push(-W + (2 * W / nB) * i);
+  s.mults = base.slice(); if (mut >= 4) s.mults[4] = 40;
+  for (let i = 1; i < nB; i++) s.walls.push([s.edges[i], BOT, s.edges[i], BUCKET_TOP, 0.09]);
+  s.bumpers.push([-5.5, 4.2], [5.5, 4.2], [0, 3.0], [-3.0, -3.6], [3.0, -3.6]);
+  const gateBonus = mut >= 3 ? 1 : 0;
+  s.rotors.push([-3.6, 8.7, 1.15, 0.13, 0, 2.4, 2 + gateBonus], [3.6, 8.7, 1.15, 0.13, Math.PI / 2, -2.4, 2 + gateBonus]);
+  if (mut >= 2) {
+    s.rotors.push([0, -6.8, 1.25, 0.13, 0, 3.0, 3 + gateBonus]);
+    s.paddles.push([-7.0, -1.0, 1.2, 0.14, -0.3, 0.55, 2.6, 0], [7.0, -1.0, 1.2, 0.14, Math.PI + 0.3, 0.55, 2.6, Math.PI]);
+  }
+  if (mut >= 1) s.wells.push([-4.9, 0.4, 16, 2.3, 0.38]);
+  if (mut >= 3) s.wells.push([4.9, 0.4, 16, 2.3, 0.38]);
+  const zones = [
+    ...s.bumpers.map(([x, y]) => [x, y, 1.05]), ...s.rotors.map(r => [r[0], r[1], r[2] + 0.45]),
+    ...s.paddles.map(p => [p[0], p[1], p[2] + 0.5]), ...s.wells.map(w => [w[0], w[1], w[3] * 0.62]),
+  ];
+  const jitter = mut >= 6 ? 0.3 : (mut > 0 ? 0.1 : 0);
+  let row = 0;
+  for (let y = 11.4; y >= -9.6; y -= 1.25, row++) {
+    const offset = row % 2 ? 0.65 : 0;
+    // edge rows: a slanted wall deflector instead of a peg (a peg there would trap balls against the wall)
+    if (!offset && y < 10.6) s.walls.push([-W, y + 0.35, -8.3, y - 0.15, 0.08], [W, y + 0.35, 8.3, y - 0.15, 0.08]);
+    for (let x = -8.45 + offset; x <= 8.46; x += 1.3) {
+      const px = x + (R() - 0.5) * jitter, py = y + (R() - 0.5) * jitter;
+      if (Math.abs(px) > 8.1) continue;
+      if (py > 10.8 && Math.abs(px) > 7.2) continue;                 // shoulders
+      if (zones.some(([zx, zy, zr]) => (px - zx) ** 2 + (py - zy) ** 2 < zr * zr)) continue;
+      if (mut > 0 && R() < 0.04) continue;
+      s.pegs.push([px, py, 0.16, row]);
+    }
+  }
+  return s;
+}
+
+let board = null;          // { spec, nNormal, nPegs, rotorIdx[], paddleIdx[], kinIdx[] }
+const boardGroup = new THREE.Group(); world.add(boardGroup);
+const bucketFlash = new Float32Array(16);
+
+const matWall = new THREE.MeshStandardMaterial({ color: 0x0b1820, metalness: 0.85, roughness: 0.32 });
+const matVein = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 1.3, 1.2), toneMapped: false });
+const matPeg = emissiveFromInstanceColor(new THREE.MeshStandardMaterial({ color: 0x2a4048, metalness: 0.5, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 1.0 }));
+const matBumper = emissiveFromInstanceColor(new THREE.MeshStandardMaterial({ color: 0x40202c, metalness: 0.3, roughness: 0.25, emissive: 0xffffff, emissiveIntensity: 0.9, flatShading: true }));
+const matBall = emissiveFromInstanceColor(new THREE.MeshStandardMaterial({ color: 0x6a7c80, metalness: 0.55, roughness: 0.2, emissive: 0xffffff, emissiveIntensity: 0.42 }));
+
+const pegGeo = new THREE.CapsuleGeometry(1, 0.9, 4, 12).rotateX(Math.PI / 2);
+const bumperGeo = new THREE.IcosahedronGeometry(1, 1);
+const ballGeo = new THREE.IcosahedronGeometry(1, 2);
+
+function labelTexture(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.font = 'bold 76px Segoe UI, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = color; g.shadowBlur = 18; g.fillStyle = color; g.fillText(text, 128, 66);
+  g.shadowBlur = 0; g.fillStyle = '#ffffff'; g.globalAlpha = 0.85; g.fillText(text, 128, 66);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const multColor = m => m >= 20 ? '#ffd36b' : m >= 6 ? '#ff7be5' : m >= 2 ? '#3ff2e0' : m >= 1 ? '#6fb6ff' : '#4a6a88';
+
+let pegMesh = null, bumperMesh = null, rotorMeshes = [], wellVisuals = [], bucketMeshes = [], hitboxStatic = null, hitboxKin = null;
+const disposeGroup = g => { g.traverse(o => { o.geometry?.dispose?.(); if (o.material && o.material !== matWall && o.material !== matVein && o.material !== matPeg && o.material !== matBumper) { o.material.map?.dispose?.(); o.material.dispose?.(); } }); g.clear(); };
+
+function buildBoard() {
+  const mut = mutationLevel();
+  const spec = buildBoardSpec(mut, 1337 + state.ascensions * 7919);
+  const api = phys.api;
+  api.ps_reset_board(); api.ps_clear_balls();
+  pushTiers(phys);
+  const pegHue = new THREE.Color();
+  for (const [x, y, r, row] of spec.pegs) {
+    pegHue.setHSL(0.47 + row * 0.006, 0.95, 0.55);
+    api.ps_add_peg(x, y, r, 0, pegHue.r, pegHue.g, pegHue.b);
+  }
+  const nNormal = spec.pegs.length;
+  for (const [x, y] of spec.bumpers) api.ps_add_peg(x, y, 0.55, 1, 1.0, 0.25, 0.65);
+  for (const w of spec.walls) api.ps_add_seg(w[0], w[1], w[2], w[3], w[4], 0.45);
+  const rotorIdx = spec.rotors.map(r => api.ps_add_rotor(r[0], r[1], r[2], r[3], r[4], r[5], r[6], 0.6));
+  const paddleIdx = spec.paddles.map(p => api.ps_add_paddle(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], 0.75));
+  for (const w of spec.wells) api.ps_add_well(w[0], w[1], w[2], w[3], w[4]);
+  api.ps_set_bucket_count(spec.mults.length);
+  spec.edges.forEach((x, i) => api.ps_set_bucket_edge(i, x));
+  const refs = api.ps_build_static_grid();
+  board = { spec, nNormal, nPegs: nNormal + spec.bumpers.length, rotorIdx, paddleIdx, refs };
+  buildBoardVisuals();
+  bindPhysicsViews();
+}
+
+function buildBoardVisuals() {
+  disposeGroup(boardGroup);
+  rotorMeshes = []; wellVisuals = []; bucketMeshes = [];
+  const { spec, nNormal } = board;
+  // walls + glowing veins
+  for (const [ax, ay, bx, by, r] of spec.walls) {
+    const len = Math.hypot(bx - ax, by - ay), ang = Math.atan2(by - ay, bx - ax);
+    const thick = Math.max(r * 2, 0.18);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len + thick, thick, 1.3), matWall);
+    m.position.set((ax + bx) / 2, (ay + by) / 2, 0); m.rotation.z = ang; boardGroup.add(m);
+    const v = new THREE.Mesh(new THREE.BoxGeometry(len + thick * 0.6, 0.035, 0.04), matVein);
+    v.position.set((ax + bx) / 2, (ay + by) / 2, 0.68); v.rotation.z = ang; boardGroup.add(v);
+  }
+  // pegs (instanced, matrices static, colours zero-copy from physics)
+  const dummy = new THREE.Object3D();
+  pegMesh = new THREE.InstancedMesh(pegGeo, matPeg, Math.max(1, nNormal));
+  spec.pegs.forEach(([x, y, r], i) => { dummy.position.set(x, y, 0); dummy.scale.set(r, r, 0.55); dummy.updateMatrix(); pegMesh.setMatrixAt(i, dummy.matrix); });
+  pegMesh.count = nNormal; pegMesh.frustumCulled = false;
+  boardGroup.add(pegMesh);
+  bumperMesh = new THREE.InstancedMesh(bumperGeo, matBumper, Math.max(1, spec.bumpers.length));
+  bumperMesh.count = spec.bumpers.length; bumperMesh.frustumCulled = false;
+  bumperMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  boardGroup.add(bumperMesh);
+  // bumper base rings
+  for (const [x, y] of spec.bumpers) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.5, 1.6), toneMapped: false }));
+    ring.position.set(x, y, 0.1); boardGroup.add(ring);
+  }
+  // rotors / paddles
+  const addKin = (idx, cx, cy, half, rad, gateMult, isPaddle) => {
+    const grp = new THREE.Group(); grp.position.set(cx, cy, 0);
+    const col = isPaddle ? new THREE.Color(0.2, 0.9, 1.0) : new THREE.Color(1.0, 0.75, 0.25);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1a1408, metalness: 0.9, roughness: 0.25, emissive: col, emissiveIntensity: 0.6 });
+    const bar = new THREE.Mesh(new THREE.CapsuleGeometry(rad * 1.6, half * 2, 4, 10).rotateZ(Math.PI / 2), mat);
+    bar.scale.set(1, 1 / 1.6, 1.8);
+    const spin = new THREE.Group(); spin.add(bar);
+    if (isPaddle) spin.position.set(0, 0, 0);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.9, 16).rotateX(Math.PI / 2), mat);
+    grp.add(spin, hub);
+    if (gateMult > 1) {
+      const lbl = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.65), new THREE.MeshBasicMaterial({ map: labelTexture('×' + gateMult, '#ffd36b'), transparent: true, depthWrite: false, toneMapped: false }));
+      lbl.position.set(0, 0, 0.75); grp.add(lbl);
+    }
+    boardGroup.add(grp);
+    rotorMeshes.push({ idx, spin, mat, isPaddle });
+  };
+  spec.rotors.forEach((r, i) => addKin(board.rotorIdx[i], r[0], r[1], r[2], r[3], r[6], false));
+  spec.paddles.forEach((p, i) => addKin(board.paddleIdx[i], p[0], p[1], p[2], p[3], 1, true));
+  // gravity wells
+  for (const [x, y, , inf, hor] of spec.wells) {
+    const u = { uTime: backUniforms.uTime };
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(inf, 64), new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `varying vec2 vUv; uniform float uTime;
+        void main(){ vec2 p = vUv*2.0-1.0; float r = length(p); float a = atan(p.y,p.x);
+          float arms = pow(sin(a*3.0 + r*11.0 - uTime*4.5)*0.5+0.5, 3.0);
+          float fall = smoothstep(1.0, 0.2, r); float core = smoothstep(0.12, 0.2, r);
+          vec3 col = mix(vec3(0.55,0.12,1.0), vec3(0.1,0.9,1.0), r) * (arms*1.4 + 0.15) * fall * core * 1.8;
+          gl_FragColor = vec4(col, 1.0); }`,
+    }));
+    disc.position.set(x, y, -0.5);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(hor * 1.05, 24, 16), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    core.position.set(x, y, 0);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(hor * 1.25, 0.04, 8, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.6, 3.0), toneMapped: false }));
+    halo.position.set(x, y, 0.1);
+    const light = new THREE.PointLight(0x9a4dff, 18, 7, 1.5); light.position.set(x, y, 1.5);
+    boardGroup.add(disc, core, halo, light);
+    wellVisuals.push({ halo, light });
+  }
+  // buckets: glowing floors + labels
+  spec.mults.forEach((m, k) => {
+    const x0 = spec.edges[k], x1 = spec.edges[k + 1], cx = (x0 + x1) / 2, w = x1 - x0;
+    const col = new THREE.Color(multColor(m));
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.15, 0.25, 1.1), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(0.6), toneMapped: false }));
+    floor.position.set(cx, BOT + 0.2, 0);
+    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.85), new THREE.MeshBasicMaterial({ map: labelTexture('×' + m, multColor(m)), transparent: true, depthWrite: false, toneMapped: false }));
+    lbl.position.set(cx, BOT + 1.3, 0.72);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.2, 3.4), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    glow.position.set(cx, BOT + 1.9, -0.6);
+    boardGroup.add(floor, lbl, glow);
+    bucketMeshes.push({ floor, glow, base: col, mult: m, cx });
+  });
+  // dropper chute
+  const chute = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.12, 0.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 1.5, 1.4), toneMapped: false }));
+  chute.position.set(0, 14.55, 0); boardGroup.add(chute);
+  buildHitboxes();
+}
+
+// ---------------------------------------------------------------- balls (zero-copy instancing)
+const ballMesh = new THREE.InstancedMesh(ballGeo, matBall, 1);
+ballMesh.frustumCulled = false; world.add(ballMesh);
+const ringMesh = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1.0, 20),
+  new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.0, 0.4), transparent: true, opacity: 0.9, depthTest: false, toneMapped: false }), 1);
+ringMesh.frustumCulled = false; ringMesh.renderOrder = 10; ringMesh.visible = false; world.add(ringMesh);
+
+let ballMatAttr = null, ballColAttr = null, pegColAttr = null, bumperColAttr = null, gridTex = null;
+function bindPhysicsViews() {
+  // instance matrices/colours ARE the physics output arrays: views over WASM linear memory.
+  if (!ballMatAttr) {
+    ballMatAttr = new THREE.InstancedBufferAttribute(phys.ballMat, 16).setUsage(THREE.DynamicDrawUsage);
+    ballColAttr = new THREE.InstancedBufferAttribute(phys.ballCol, 3).setUsage(THREE.DynamicDrawUsage);
+    ballMesh.instanceMatrix = ballMatAttr; ballMesh.instanceColor = ballColAttr;
+    ringMesh.instanceMatrix = ballMatAttr;
+  } else {
+    ballMatAttr.array = phys.ballMat; ballColAttr.array = phys.ballCol;
+    ballMatAttr.needsUpdate = ballColAttr.needsUpdate = true;
+  }
+  if (board) {
+    pegColAttr = new THREE.InstancedBufferAttribute(phys.pegCol.subarray(0, Math.max(1, board.nNormal) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    bumperColAttr = new THREE.InstancedBufferAttribute(phys.pegCol.subarray(board.nNormal * 3, Math.max(board.nNormal + 1, board.nPegs) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    pegMesh.instanceColor = pegColAttr; bumperMesh.instanceColor = bumperColAttr;
+  }
+  if (gridTex) { gridTex.image.data = phys.gridOcc; gridTex.needsUpdate = true; }
+}
+
+// ---------------------------------------------------------------- debug visualisers
+const gridUniforms = { occ: { value: null }, gridSize: { value: new THREE.Vector2(32, 48) } };
+const gridPlane = new THREE.Mesh(new THREE.PlaneGeometry(24, 36), new THREE.ShaderMaterial({
+  uniforms: gridUniforms, transparent: true, depthWrite: false, depthTest: false, toneMapped: false,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: `varying vec2 vUv; uniform sampler2D occ; uniform vec2 gridSize;
+    void main(){ vec2 g = vUv * gridSize; vec2 f = fract(g);
+      float line = 1.0 - step(0.045, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+      float o = texture2D(occ, vUv).r * 255.0;
+      vec3 heat = mix(vec3(0.0,0.45,1.0), vec3(1.0,0.15,0.05), clamp((o - 1.0) / 5.0, 0.0, 1.0));
+      float a = o > 0.5 ? 0.22 + 0.1 * min(o, 5.0) : 0.0;
+      vec3 col = heat * a + vec3(0.1,0.7,0.6) * line * 0.6;
+      gl_FragColor = vec4(col, max(a, line * 0.35)); }`,
+}));
+gridPlane.position.set(0, 0, 0.9); gridPlane.renderOrder = 9; gridPlane.visible = false; world.add(gridPlane);
+function ensureGridTex() {
+  if (gridTex) return;
+  gridTex = new THREE.DataTexture(phys.gridOcc, phys.GRID_W, phys.GRID_H, THREE.RedFormat, THREE.UnsignedByteType);
+  gridTex.magFilter = gridTex.minFilter = THREE.NearestFilter; gridTex.needsUpdate = true;
+  gridUniforms.occ.value = gridTex; gridUniforms.gridSize.value.set(phys.GRID_W, phys.GRID_H);
+}
+
+function circlePts(out, x, y, r, n = 16) {
+  for (let i = 0; i < n; i++) {
+    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2;
+    out.push(x + Math.cos(a0) * r, y + Math.sin(a0) * r, 0.8, x + Math.cos(a1) * r, y + Math.sin(a1) * r, 0.8);
+  }
+}
+function capsulePts(out, ax, ay, bx, by, r) {
+  const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l * r, ny = dx / l * r;
+  out.push(ax + nx, ay + ny, 0.8, bx + nx, by + ny, 0.8, ax - nx, ay - ny, 0.8, bx - nx, by - ny, 0.8);
+  circlePts(out, ax, ay, r, 8); circlePts(out, bx, by, r, 8);
+}
+const hitMat = new THREE.LineBasicMaterial({ color: new THREE.Color(0.3, 2.0, 0.4), transparent: true, opacity: 0.85, depthTest: false, toneMapped: false });
+function buildHitboxes() {
+  const { spec } = board, pts = [];
+  for (const [x, y, r] of spec.pegs) circlePts(pts, x, y, r, 12);
+  for (const [x, y] of spec.bumpers) circlePts(pts, x, y, 0.55, 20);
+  for (const [ax, ay, bx, by, r] of spec.walls) capsulePts(pts, ax, ay, bx, by, r);
+  for (const [x, y, , inf, hor] of spec.wells) { circlePts(pts, x, y, inf, 40); circlePts(pts, x, y, hor, 16); }
+  pts.push(-W, -12.8, 0.8, W, -12.8, 0.8);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  hitboxStatic = new THREE.LineSegments(g, hitMat); hitboxStatic.renderOrder = 11;
+  const kinCount = board.rotorIdx.length + board.paddleIdx.length;
+  const kg = new THREE.BufferGeometry();
+  kg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Math.max(1, kinCount) * (4 + 32) * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  hitboxKin = new THREE.LineSegments(kg, hitMat); hitboxKin.renderOrder = 11; hitboxKin.frustumCulled = false;
+  hitboxStatic.visible = hitboxKin.visible = devState.hitboxes;
+  boardGroup.add(hitboxStatic, hitboxKin);
+}
+function updateKinHitboxes() {
+  const arr = hitboxKin.geometry.attributes.position.array, pts = [];
+  for (const i of [...board.rotorIdx, ...board.paddleIdx]) capsulePts(pts, phys.sAX[i], phys.sAY[i], phys.sBX[i], phys.sBY[i], 0.13);
+  arr.set(pts.slice(0, arr.length)); hitboxKin.geometry.attributes.position.needsUpdate = true;
+}
+
+// ============================================================================
+//  FX: particles, shock rings, lightning arcs, floating text
+// ============================================================================
+const P_MAX = 7000;
+const particles = (() => {
+  const pos = new Float32Array(P_MAX * 3), col = new Float32Array(P_MAX * 3), size = new Float32Array(P_MAX), alpha = new Float32Array(P_MAX);
+  const vel = new Float32Array(P_MAX * 3), life = new Float32Array(P_MAX), maxLife = new Float32Array(P_MAX);
+  const g = new THREE.BufferGeometry();
+  const aPos = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
+  const aCol = new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage);
+  const aSize = new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage);
+  const aAlpha = new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position', aPos); g.setAttribute('color', aCol); g.setAttribute('size', aSize); g.setAttribute('alpha', aAlpha);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: `attribute vec3 color; attribute float size; attribute float alpha; varying vec3 vC; varying float vA;
+      void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; gl_PointSize = size * 300.0 / -mv.z; }`,
+    fragmentShader: `varying vec3 vC; varying float vA;
+      void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; if (a < 0.01) discard; gl_FragColor = vec4(vC * a, a); }`,
+  });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 5; world.add(pts);
+  let head = 0, budget = 0;
+  return {
+    beginFrame(b) { budget = b; },
+    burst(x, y, z, n, r, gg, b, speed = 4, lifeS = 0.7, sz = 0.35) {
+      n = Math.min(n, budget); budget -= n;
+      for (let k = 0; k < n; k++) {
+        const i = head; head = (head + 1) % P_MAX;
+        const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.7);
+        pos[i*3] = x; pos[i*3+1] = y; pos[i*3+2] = z;
+        vel[i*3] = Math.cos(a) * s; vel[i*3+1] = Math.sin(a) * s; vel[i*3+2] = (Math.random() - 0.3) * s * 0.6;
+        col[i*3] = r; col[i*3+1] = gg; col[i*3+2] = b;
+        life[i] = maxLife[i] = lifeS * (0.6 + Math.random() * 0.6); size[i] = sz * (0.6 + Math.random() * 0.8);
+      }
+    },
+    update(dt) {
+      const drag = Math.max(0, 1 - 2.2 * dt);
+      for (let i = 0; i < P_MAX; i++) {
+        if (life[i] <= 0) { if (alpha[i] !== 0) alpha[i] = 0; continue; }
+        life[i] -= dt;
+        vel[i*3] *= drag; vel[i*3+1] = vel[i*3+1] * drag - 3.0 * dt; vel[i*3+2] *= drag;
+        pos[i*3] += vel[i*3] * dt; pos[i*3+1] += vel[i*3+1] * dt; pos[i*3+2] += vel[i*3+2] * dt;
+        alpha[i] = Math.max(0, life[i] / maxLife[i]);
+      }
+      aPos.needsUpdate = aCol.needsUpdate = aSize.needsUpdate = aAlpha.needsUpdate = true;
+    },
+  };
+})();
+
+const rings = (() => {
+  const pool = [];
+  const geo = new THREE.RingGeometry(0.86, 1, 48);
+  for (let i = 0; i < 24; i++) {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.6, 3.0), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    m.visible = false; m.position.z = 0.7; world.add(m); pool.push({ m, t: 1, R: 1, dur: 0.45 });
+  }
+  let next = 0;
+  return {
+    spawn(x, y, R, color, dur = 0.45) {
+      const r = pool[next]; next = (next + 1) % pool.length;
+      r.m.position.set(x, y, 0.7); r.t = 0; r.R = R; r.dur = dur; r.m.visible = true; r.m.material.color.copy(color);
+    },
+    update(dt) {
+      for (const r of pool) {
+        if (!r.m.visible) continue;
+        r.t += dt / r.dur;
+        if (r.t >= 1) { r.m.visible = false; continue; }
+        const e = 1 - (1 - r.t) ** 3, s = 0.1 + r.R * e;
+        r.m.scale.set(s, s, 1); r.m.material.opacity = (1 - r.t) * 0.9;
+      }
+    },
+  };
+})();
+
+const arcs = (() => {
+  const MAX = 96, SEG = 7;
+  const pos = new Float32Array(MAX * SEG * 2 * 3), col = new Float32Array(MAX * SEG * 2 * 3);
+  const g = new THREE.BufferGeometry();
+  const aP = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage), aC = new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position', aP); g.setAttribute('color', aC);
+  const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  lines.frustumCulled = false; lines.renderOrder = 6; world.add(lines);
+  const live = [];
+  return {
+    spawn(x1, y1, x2, y2) {
+      if (live.length >= MAX) live.shift();
+      const pts = [], nx = -(y2 - y1), ny = x2 - x1;
+      for (let i = 0; i <= SEG; i++) {
+        const t = i / SEG, j = (i === 0 || i === SEG) ? 0 : (Math.random() - 0.5) * 0.35;
+        pts.push(x1 + (x2 - x1) * t + nx * j, y1 + (y2 - y1) * t + ny * j);
+      }
+      live.push({ pts, life: 0.35 });
+    },
+    update(dt) {
+      let w = 0;
+      for (let k = live.length - 1; k >= 0; k--) { live[k].life -= dt; if (live[k].life <= 0) live.splice(k, 1); }
+      for (const a of live) {
+        const f = a.life / 0.35;
+        for (let i = 0; i < SEG; i++) {
+          pos.set([a.pts[i*2], a.pts[i*2+1], 0.75, a.pts[i*2+2], a.pts[i*2+3], 0.75], w * 3);
+          col.set([1.5 * f, 2.2 * f, 4.0 * f, 1.5 * f, 2.2 * f, 4.0 * f], w * 3);
+          w += 2;
+        }
+      }
+      g.setDrawRange(0, w); aP.needsUpdate = aC.needsUpdate = true;
+    },
+  };
+})();
+
+const floaters = document.getElementById('floaters');
+const ftPool = Array.from({ length: 28 }, () => { const e = document.createElement('div'); e.className = 'ft'; e.style.opacity = 0; floaters.appendChild(e); return e; });
+let ftNext = 0, ftBudget = 0;
+const _v = new THREE.Vector3();
+function floatText(x, y, text, color, size = 18) {
+  if (ftBudget <= 0) return; ftBudget--;
+  _v.set(x, y, 0.8).applyMatrix4(world.matrixWorld).project(camera);
+  const sx = (_v.x * 0.5 + 0.5) * innerWidth, sy = (-_v.y * 0.5 + 0.5) * innerHeight;
+  const e = ftPool[ftNext]; ftNext = (ftNext + 1) % ftPool.length;
+  gsap.killTweensOf(e);
+  e.textContent = text; e.style.color = color; e.style.fontSize = size + 'px';
+  e.style.left = sx + 'px'; e.style.top = sy + 'px';
+  gsap.fromTo(e, { opacity: 1, y: -10, xPercent: -50, scale: 0.6 }, { opacity: 0, y: -80, scale: 1.1, duration: 1.2, ease: 'power2.out' });
+}
+
+// ============================================================================
+//  Audio: procedural Web Audio, pitch escalates with hit density
+// ============================================================================
+const sfx = (() => {
+  let ctx = null, master = null, wet = null, tokens = 0, lastT = 0, recent = 0, drone = null;
+  const SCALE = [0, 3, 5, 7, 10];
+  function init() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = state.muted ? 0 : 0.45;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 6;
+    master.connect(comp); comp.connect(ctx.destination);
+    const delay = ctx.createDelay(1); delay.delayTime.value = 0.27;
+    const fb = ctx.createGain(); fb.gain.value = 0.38;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700;
+    wet = ctx.createGain(); wet.gain.value = 0.3;
+    wet.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); lp.connect(master);
+    // abyssal drone
+    const dg = ctx.createGain(); dg.gain.value = 0.035; const df = ctx.createBiquadFilter(); df.type = 'lowpass'; df.frequency.value = 260;
+    for (const f of [55, 55.4, 82.5]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(df); o.start(); }
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07; const lg = ctx.createGain(); lg.gain.value = 140; lfo.connect(lg); lg.connect(df.frequency); lfo.start();
+    df.connect(dg); dg.connect(master); drone = dg;
+  }
+  function voice(freq, dur, type = 'sine', vol = 0.12, when = 0, sweepTo = 0) {
+    const t = ctx.currentTime + when;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (sweepTo) o.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); g.connect(wet); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function noise(dur, vol, freq) {
+    const t = ctx.currentTime, n = ctx.sampleRate * dur | 0, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+    const s = ctx.createBufferSource(); s.buffer = buf; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+    const g = ctx.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(master); g.connect(wet); s.start(t);
+  }
+  const noteHz = idx => 196 * 2 ** ((SCALE[idx % 5] + 12 * Math.floor(idx / 5)) / 12);
+  const ok = cost => { if (!ctx || state.muted || ctx.state !== 'running') return false; if (tokens < cost) return false; tokens -= cost; return true; };
+  return {
+    init, get ctx() { return ctx; },
+    tick(dt) { tokens = Math.min(6, tokens + dt * 28); recent *= Math.max(0, 1 - dt * 1.6); },
+    setMuted(m) { if (master) master.gain.value = m ? 0 : 0.45; },
+    setFever(f) { if (drone) drone.gain.value = f ? 0.06 : 0.035; },
+    plink(speed) {
+      recent += 1;
+      if (!ok(1)) return;
+      const lvl = Math.min(17, Math.floor(Math.log2(1 + recent) * 2.4) + (Math.random() * 3 | 0));
+      voice(noteHz(lvl + 5), 0.16 + Math.min(0.2, speed * 0.02), 'triangle', 0.05 + Math.min(0.06, speed * 0.006));
+    },
+    bumper() { if (ok(1)) { voice(190, 0.25, 'sine', 0.22, 0, 70); voice(380, 0.12, 'square', 0.03); } },
+    gate(mult) { if (ok(1)) { const b = noteHz(10 + Math.min(6, mult)); voice(b, 0.5, 'sine', 0.12); voice(b * 2.76, 0.35, 'sine', 0.04); } },
+    warp() { if (ok(2)) { voice(900, 0.7, 'sawtooth', 0.05, 0, 50); voice(120, 0.6, 'sine', 0.18, 0, 40); } },
+    shock() { if (ok(1)) { noise(0.25, 0.25, 900); voice(80, 0.2, 'sine', 0.2, 0, 40); } },
+    split() { if (ok(1)) { voice(660, 0.12, 'triangle', 0.07, 0, 990); voice(990, 0.12, 'triangle', 0.05, 0.05, 1320); } },
+    bucket(mult) {
+      if (!ok(mult >= 6 ? 2 : 1)) return;
+      const root = mult >= 20 ? 12 : mult >= 6 ? 9 : mult >= 2 ? 6 : 3;
+      const notes = mult >= 6 ? [0, 2, 4, 5] : [0, 2];
+      notes.forEach((n, i) => voice(noteHz(root + n), 0.45, 'sine', mult >= 6 ? 0.1 : 0.06, i * 0.06));
+    },
+    fanfare() { if (!ctx || state.muted) return; [0, 2, 4, 5, 7, 9, 10, 12].forEach((n, i) => voice(noteHz(8 + n), 0.5, 'triangle', 0.09, i * 0.07)); },
+  };
+})();
+const unlockAudio = () => { sfx.init(); sfx.ctx?.resume?.(); };
+addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio);
+
+// ============================================================================
+//  Economy, UI
+// ============================================================================
+const $ = id => document.getElementById(id);
+let feverTime = 0, incomeWindow = [], lastLumenPop = 0;
+const prestigeMult = () => 1 + 0.25 * state.pearls;
+const feverActive = () => feverTime > 0;
+const globalMult = () => prestigeMult() * (feverActive() ? feverMultOf(state.up.fever) : 1);
+const pearlsFor = earned => earned >= ASCEND_AT ? Math.floor(3 * Math.sqrt(earned / ASCEND_AT)) : 0;
+
+function earn(x) {
+  if (!(x > 0)) return;
+  state.lumens += x; state.runEarned += x; state.totalEarned += x;
+  incomeWindow.push([performance.now(), x]);
+}
+
+const cardsEl = $('cards'), cardRefs = {};
+for (const u of UPGRADES) {
+  const el = document.createElement('div'); el.className = 'card';
+  el.innerHTML = `<div><span class="name">${u.name}</span> <span class="lvl"></span></div><button></button><div class="eff"></div>`;
+  cardsEl.appendChild(el);
+  const btn = el.querySelector('button');
+  btn.addEventListener('click', () => buy(u));
+  cardRefs[u.id] = { el, btn, lvl: el.querySelector('.lvl'), eff: el.querySelector('.eff') };
+}
+function buy(u) {
+  const l = state.up[u.id], c = u.cost(l);
+  if (l >= u.max || state.lumens < c) return;
+  state.lumens -= c; state.up[u.id]++;
+  if (u.id === 'fever' && l === 0) state.fever = 0;
+  gsap.fromTo(cardRefs[u.id].el, { scale: 1.06 }, { scale: 1, duration: 0.35, ease: 'back.out(3)' });
+  sfx.gate(2);
+  refreshShop(true);
+}
+let shopTimer = 0;
+function refreshShop(force) {
+  for (const u of UPGRADES) {
+    const r = cardRefs[u.id], l = state.up[u.id], maxed = l >= u.max, c = u.cost(l);
+    r.lvl.textContent = maxed ? 'MAX' : `Lv ${l}`;
+    r.eff.textContent = u.eff(l);
+    r.btn.textContent = maxed ? '—' : fmt(c) + ' ℓ';
+    r.btn.disabled = maxed || state.lumens < c;
+    r.btn.classList.toggle('afford', !maxed && state.lumens >= c);
+  }
+  const gain = pearlsFor(state.runEarned);
+  $('ascend').disabled = !gain;
+  $('ascend').textContent = ascendArmed ? `Confirm ascend: +${gain} pearls, resets run` :
+    gain ? `Ascend → +${gain} Abyssal Pearls` : `Ascend (needs ${fmt(ASCEND_AT)} run earnings · ${fmt(state.runEarned)})`;
+  $('ascend').classList.toggle('hot', !!gain);
+  $('pearls').textContent = fmt(state.pearls);
+  $('pmult').textContent = '×' + prestigeMult().toFixed(2);
+  $('ascCount').textContent = state.ascensions;
+  const m = mutationLevel();
+  $('mutation').textContent = (m + 1 < MUTATIONS.length ? 'Next mutation: ' + MUTATIONS[m + 1] : 'All mutations active.') + '  Active: ' + MUTATIONS[m];
+}
+
+let ascendArmed = false, ascendTimer = null, bloomTweenUntil = 0;
+$('ascend').addEventListener('click', () => {
+  if (!pearlsFor(state.runEarned)) return;
+  if (!ascendArmed) { ascendArmed = true; refreshShop(); clearTimeout(ascendTimer); ascendTimer = setTimeout(() => { ascendArmed = false; refreshShop(); }, 3000); return; }
+  ascendArmed = false; ascend(false);
+});
+function ascend(forced) {
+  const gain = Math.max(forced ? 1 : 0, pearlsFor(state.runEarned));
+  state.pearls += gain; state.ascensions++;
+  state.lumens = 0; state.runEarned = 0; state.fever = 0; feverTime = 0;
+  state.up = { drop: 0, tier: 0, glow: 0, depth: 0, overcharge: 0, fever: 0 };
+  buildBoard(); save(); refreshShop(true);
+  sfx.fanfare();
+  floatText(0, 3, `ASCENSION ${state.ascensions} · +${gain} pearls`, '#b9a3ff', 30);
+  bloomTweenUntil = performance.now() + 1700;
+}
+
+function startFever() {
+  if (state.up.fever < 1) return;
+  feverTime = feverDur(state.up.fever); state.fever = 0;
+  sfx.fanfare(); sfx.setFever(true);
+  const el = $('fever');
+  gsap.killTweensOf(el);
+  gsap.fromTo(el, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(2.5)', onComplete: () => gsap.to(el, { opacity: 0, delay: 1.1, duration: 0.6 }) });
+}
+
+// ---------------------------------------------------------------- dropping
+const tierNow = () => state.up.tier;
+function dropBall(x = null) {
+  const C = PS.CFG, c = phys.cfg;
+  const px = x === null ? c[C.DROP_X0] + Math.random() * (c[C.DROP_X1] - c[C.DROP_X0]) : THREE.MathUtils.clamp(x, -8.4, 8.4);
+  phys.api.ps_spawn(px, c[C.DROP_Y], (Math.random() - 0.5) * 2.4, -1, tierNow(), 1);
+  particles.burst(px, c[C.DROP_Y], 0.5, 6, 0.3, 2.2, 2.0, 3, 0.4, 0.3);
+}
+let manualCooldown = 0;
+function manualDrop(x = null) { if (manualCooldown > 0) return; manualCooldown = 0.1; dropBall(x); }
+
+const ray = new THREE.Raycaster(), boardPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || e.button !== 0) return;
+  const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]); downAt = null;
+  if (moved > 6) return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  if (ray.ray.intersectPlane(boardPlane, hit) && Math.abs(hit.x) < W && hit.y > -11 && hit.y < 16) manualDrop(hit.x);
+});
+let streaming = false;
+$('dropBtn').addEventListener('pointerdown', () => { streaming = true; manualDrop(); });
+addEventListener('pointerup', () => { streaming = false; });
+addEventListener('keydown', e => {
+  if (e.key === '`' || e.key === '~') { toggleDev(); e.preventDefault(); }
+  else if (e.code === 'Space') { streaming = true; e.preventDefault(); }
+  else if (e.key === 'm' || e.key === 'M') toggleMute();
+});
+addEventListener('keyup', e => { if (e.code === 'Space') streaming = false; });
+function toggleMute() { state.muted = !state.muted; sfx.setMuted(state.muted); $('muteBtn').textContent = state.muted ? '🔇' : '🔊'; }
+$('muteBtn').addEventListener('click', toggleMute);
+$('muteBtn').textContent = state.muted ? '🔇' : '🔊';
+
+// ============================================================================
+//  Dev Mode
+// ============================================================================
+const devState = { hitboxes: false, grid: false, ballRings: false, bloomStrength: 0.7, bloomThreshold: 0.82, plankton: true };
+const tele = { backend: '', fps: 0, frameMs: 0, physMs: 0, physAvg: 0, balls: 0, occCells: '', maxCell: 0, ballContacts: 0,
+  staticContacts: 0, events: 0, dropped: 0, substeps: 0, drawCalls: 0, triangles: 0, colliderRefs: 0, bench: 'idle' };
+let gui = null, statsObj = null, physPanel = null;
+function setupDev() {
+  if (Stats) {
+    statsObj = new Stats();
+    physPanel = statsObj.addPanel(new Stats.Panel('PHYS ms', '#ffd36b', '#1a1204'));
+    statsObj.dom.style.cssText = 'position:static;display:flex;gap:2px;cursor:default';
+    statsObj.dom.addEventListener('click', e => e.stopPropagation(), true);
+    [...statsObj.dom.children].forEach(c => { c.style.display = 'block'; });
+    $('statsdock').appendChild(statsObj.dom);
+  }
+  if (!GUI) { $('devdock').innerHTML = '<div class="panel" style="position:static;padding:12px;font-size:12px">lil-gui failed to load from the CDN, so the Dev panel is unavailable.</div>'; return; }
+  gui = new GUI({ container: $('devdock'), title: 'DEV MODE · Reef Engine', width: 300 });
+  const t = gui.addFolder('Telemetry');
+  t.add(tele, 'backend').name('backend').listen().disable();
+  t.add(tele, 'fps').name('FPS').listen().disable();
+  t.add(tele, 'frameMs').name('frame ms').listen().disable();
+  t.add(tele, 'physMs').name('physics step ms').listen().disable();
+  t.add(tele, 'physAvg').name('physics avg ms').listen().disable();
+  t.add(tele, 'balls').name('active balls').listen().disable();
+  t.add(tele, 'occCells').name('grid cells used').listen().disable();
+  t.add(tele, 'maxCell').name('max balls / cell').listen().disable();
+  t.add(tele, 'ballContacts').name('ball contacts / frame').listen().disable();
+  t.add(tele, 'staticContacts').name('static contacts / frame').listen().disable();
+  t.add(tele, 'events').name('events / frame').listen().disable();
+  t.add(tele, 'dropped').name('events dropped').listen().disable();
+  t.add(tele, 'substeps').name('substeps / frame').listen().disable();
+  t.add(tele, 'colliderRefs').name('static grid refs').listen().disable();
+  t.add(tele, 'drawCalls').name('draw calls').listen().disable();
+  t.add(tele, 'triangles').name('triangles').listen().disable();
+
+  const p = gui.addFolder('Physics sandbox');
+  p.add(physParams, 'gravityX', -30, 30, 0.1).name('gravity X');
+  p.add(physParams, 'gravityY', -60, 10, 0.1).name('gravity Y');
+  p.add(physParams, 'ballRestitution', 0, 1, 0.01).name('ball restitution');
+  p.add(physParams, 'pegRestitution', 0, 1.2, 0.01).name('peg restitution');
+  p.add(physParams, 'bumperKick', 0, 40, 0.5).name('bumper kick');
+  p.add(physParams, 'friction', 0, 0.5, 0.005).name('friction');
+  p.add(physParams, 'timeScale', 0.1, 10, 0.1).name('time scale');
+  p.add(physParams, 'substepHz', [120, 240, 360, 480]).name('substep Hz');
+  p.add(physParams, 'maxSubsteps', 4, 120, 1).name('max substeps/frame');
+  p.add({ reset() { Object.assign(physParams, { gravityX: 0, gravityY: -18, ballRestitution: 0.55, pegRestitution: 0.5, bumperKick: 9, friction: 0.04, timeScale: 1, substepHz: 240, maxSubsteps: 48 }); gui.controllersRecursive().forEach(c => c.updateDisplay()); } }, 'reset').name('↺ reset physics');
+
+  const v = gui.addFolder('Visualizers');
+  v.add(devState, 'grid').name('spatial hash grid').onChange(x => { ensureGridTex(); gridPlane.visible = x; });
+  v.add(devState, 'hitboxes').name('hitbox wireframes').onChange(x => { hitboxStatic.visible = hitboxKin.visible = x; });
+  v.add(devState, 'ballRings').name('ball hitbox rings').onChange(x => { ringMesh.visible = x; });
+  v.add(devState, 'bloomStrength', 0, 3, 0.01).name('bloom strength').onChange(x => bloom.strength = x);
+  v.add(devState, 'bloomThreshold', 0, 1.5, 0.01).name('bloom threshold').onChange(x => bloom.threshold = x);
+  v.add(devState, 'plankton').name('plankton field').onChange(x => plankton.visible = x);
+
+  const e = gui.addFolder('Economy cheats');
+  e.add({ a() { earn(1e3); } }, 'a').name('+1K lumens');
+  e.add({ a() { earn(1e6); } }, 'a').name('+1M lumens');
+  e.add({ a() { earn(1e9); } }, 'a').name('+1B lumens');
+  e.add({ a() { for (const u of UPGRADES) state.up[u.id] = Math.min(u.max, Math.max(state.up[u.id], u.id === 'tier' ? u.max : 10)); refreshShop(true); } }, 'a').name('unlock all upgrades + tiers');
+  e.add({ a() { if (state.up.fever < 1) state.up.fever = 1; startFever(); } }, 'a').name('trigger Fever');
+  e.add({ a() { ascend(true); } }, 'a').name('force Prestige / Ascend');
+  e.add({ a() { if (confirm('Erase the saved game?')) { state = freshState(); save(); buildBoard(); refreshShop(true); } } }, 'a').name('reset save');
+
+  const s = gui.addFolder('Stress test');
+  s.add(physParams, 'autoDrop').name('auto-dropper on');
+  s.add({ a() { stressSpawn(100); } }, 'a').name('spawn 100');
+  s.add({ a() { stressSpawn(1000); } }, 'a').name('spawn 1,000');
+  s.add({ a() { stressSpawn(5000); } }, 'a').name('spawn 5,000');
+  s.add({ a() { phys.api.ps_clear_balls(); } }, 'a').name('clear all balls');
+  s.add({ a() { runBenchmark(); } }, 'a').name('benchmark: 5,000 balls × 5 s');
+  s.add(tele, 'bench').name('result').listen().disable();
+
+  const b = gui.addFolder('Backend');
+  b.add({ a() { switchBackend(); } }, 'a').name(backends.wasm ? 'switch WASM ⇄ JS' : 'WASM unavailable (JS only)');
+  if (!backends.wasm) b.controllers[0].disable();
+  t.open(); p.close(); v.open(); e.close(); s.open(); b.close();
+}
+function stressSpawn(n) {
+  // jittered lattice over the upper board so the burst is "simultaneous" without total overlap
+  const cols = Math.ceil(Math.sqrt(n * 17 / 20)), rows = Math.ceil(n / cols);
+  let made = 0;
+  for (let r = 0; r < rows && made < n; r++) for (let c = 0; c < cols && made < n; c++, made++) {
+    const x = -8.4 + (c + 0.5) / cols * 16.8 + (Math.random() - 0.5) * 0.05;
+    const y = 13.9 - (r + 0.5) / rows * 22 + (Math.random() - 0.5) * 0.05;
+    phys.api.ps_spawn(x, y, (Math.random() - 0.5) * 2, 0, (Math.random() * (state.up.tier + 1)) | 0, 1);
+  }
+}
+let bench = null;
+function runBenchmark() {
+  phys.api.ps_clear_balls(); stressSpawn(5000);
+  bench = { t: 0, frames: 0, phys: 0, maxBalls: 0 }; tele.bench = 'running…';
+}
+function switchBackend() {
+  if (!backends.wasm) return;
+  if (phys === backends.wasm) { if (!backends.js) { backends.js = new PhysicsBridge(createJsPhysics(), 'JS fallback'); watchBridge(backends.js); } phys = backends.js; }
+  else phys = backends.wasm;
+  if (gridTex) { gridTex.dispose(); gridTex = null; ensureGridTex(); }
+  buildBoard();
+}
+function watchBridge(b) { b.listeners.push(() => { if (b === phys) bindPhysicsViews(); }); }
+for (const b of Object.values(backends)) if (b) watchBridge(b);
+
+function placeDevDock() { $('devdock').style.top = Math.round($('hud').getBoundingClientRect().bottom + 10) + 'px'; }
+addEventListener('resize', placeDevDock);
+function toggleDev() {
+  document.body.classList.toggle('dev'); camLimits(); placeDevDock();
+  if (document.body.classList.contains('dev') && !gui && !statsObj) setupDev();
+  if (!document.body.classList.contains('dev')) fitCamera();
+}
+$('devBtn').addEventListener('click', toggleDev);
+
+// ============================================================================
+//  Event processing (VFX/audio only — economy comes from aggregated stats)
+// ============================================================================
+const tmpCol = new THREE.Color();
+function processEvents(n) {
+  const ev = phys.events, ES = phys.EVENT_STRIDE, E = PS.EV, heavy = phys.count > 1500;
+  let fxPeg = heavy ? 6 : 40;
+  for (let k = 0; k < n; k++) {
+    const o = k * ES, type = ev[o], x = ev[o + 1], y = ev[o + 2], a = ev[o + 3], b = ev[o + 4], c = ev[o + 5];
+    switch (type) {
+      case E.PEG:
+        if (fxPeg-- > 0) { particles.burst(x, y, 0.5, 2, 0.4, 2.0, 1.8, 2.2, 0.35, 0.22); sfx.plink(c); }
+        break;
+      case E.BUMPER:
+        particles.burst(x, y, 0.6, heavy ? 3 : 10, 2.5, 0.6, 1.8, 6, 0.5, 0.35); sfx.bumper();
+        break;
+      case E.GATE:
+        particles.burst(x, y, 0.6, 14, 2.6, 1.9, 0.5, 5, 0.6, 0.35); sfx.gate(c);
+        if (!heavy) floatText(x, y + 0.4, '×' + c, '#ffd36b', 16);
+        break;
+      case E.WARP:
+        particles.burst(x, y, 0.4, 26, 1.4, 0.4, 3.0, 7, 0.8, 0.4);
+        particles.burst(a, b, 0.4, 16, 1.4, 0.4, 3.0, 4, 0.6, 0.35);
+        rings.spawn(x, y, 1.6, tmpCol.setRGB(1.6, 0.5, 3.0), 0.5); sfx.warp();
+        if (!heavy) floatText(x, y, 'WARP ×3', '#c58bff', 16);
+        break;
+      case E.BUCKET: {
+        const bm = bucketMeshes[a | 0]; if (!bm) break;
+        bucketFlash[a | 0] = Math.min(1.5, bucketFlash[a | 0] + 0.35);
+        const val = b * bm.mult * 1.3 ** state.up.depth * globalMult();
+        if (fxPeg-- > -20) particles.burst(x, BOT + 1.0, 0.4, bm.mult >= 6 ? 22 : 6, bm.base.r * 2.5, bm.base.g * 2.5, bm.base.b * 2.5, bm.mult >= 6 ? 8 : 4, 0.7, 0.4);
+        sfx.bucket(bm.mult);
+        if (bm.mult >= 6 || val > state.lumens * 0.05) floatText(bm.cx, BOT + 2.4, '+' + fmt(val), multColor(bm.mult), bm.mult >= 20 ? 26 : 18);
+        if (bm.mult >= 20) {
+          flashLight.position.set(bm.cx, BOT + 2, 3); flashLight.color.set(multColor(bm.mult)); flashLight.intensity = 60;
+          gsap.fromTo(world.position, { x: 0.18 }, { x: 0, duration: 0.5, ease: 'elastic.out(1,0.3)' });
+        }
+        break;
+      }
+      case E.SHOCK:
+        rings.spawn(x, y, a, tmpCol.setRGB(0.6, 1.6, 3.0)); particles.burst(x, y, 0.6, 12, 0.8, 1.6, 3.0, 6, 0.4, 0.3); sfx.shock();
+        break;
+      case E.ARC:
+        arcs.spawn(x, y, a, b);
+        break;
+      case E.SPLIT:
+        particles.burst(x, y, 0.6, 12, 2.6, 0.6, 2.4, 5, 0.5, 0.35); sfx.split();
+        break;
+    }
+  }
+}
+
+function settleEconomy() {
+  const st = phys.stats, S = PS.ST, gm = globalMult();
+  let gained = st[S.PEG_VALUE] * PEG_SCALE * 1.4 ** state.up.glow * gm;
+  const depth = 1.3 ** state.up.depth, mults = board.spec.mults;
+  let feverGain = 0;
+  for (let k = 0; k < mults.length; k++) {
+    const cnt = phys.bucketCnt[k]; if (!cnt) continue;
+    gained += phys.bucketSum[k] * mults[k] * depth * gm;
+    feverGain += cnt * (mults[k] >= 6 ? 4 : 1);
+  }
+  earn(gained);
+  if (state.up.fever > 0 && !feverActive()) {
+    state.fever = Math.min(1, state.fever + feverGain * 0.004 * (1 + 0.25 * state.up.fever));
+    if (state.fever >= 1) startFever();
+  }
+}
+
+// ============================================================================
+//  Main loop
+// ============================================================================
+buildBoard();
+refreshShop(true);
+$('backend').textContent = `physics: ${phys.kind}`;
+$('backend').title = backendNote;
+gsap.to($('boot'), { opacity: 0, duration: 0.6, onComplete: () => $('boot').remove() });
+setTimeout(() => $('boot')?.remove(), 1500);   // in case the fade tween never completes
+
+const dummy = new THREE.Object3D();
+let last = performance.now(), acc = 0, dropAcc = 0, fpsAcc = 0, fpsFrames = 0, physSmooth = 0, uiTimer = 0, elapsed = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  statsObj?.begin();
+  renderer.info.reset();
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; elapsed += dt;
+  const ts = physParams.timeScale;
+
+  // --- gameplay timers
+  manualCooldown -= dt;
+  if (streaming) manualDrop();
+  if (feverTime > 0) { feverTime -= dt * ts; if (feverTime <= 0) { feverTime = 0; sfx.setFever(false); } }
+  if (physParams.autoDrop) {
+    const f = feverActive();
+    dropAcc += dt * ts * rateOf(state.up.drop) * (f ? 2 : 1);
+    let guard = 0;
+    while (dropAcc >= 1 && guard++ < 50) { dropAcc -= 1; dropBall(); if (f) { dropBall(); dropBall(); } }
+  }
+
+  // --- physics: fixed timestep, all sub-steps in ONE call across the WASM boundary
+  const h = 1 / physParams.substepHz;
+  acc += dt * ts;
+  let n = Math.floor(acc / h);
+  if (n > physParams.maxSubsteps) { n = physParams.maxSubsteps; acc = 0; } else acc -= n * h;
+  applyCfg();
+  const t0 = performance.now();
+  const nev = phys.step(h, n);
+  const physMs = performance.now() - t0;
+  physSmooth = physSmooth * 0.9 + physMs * 0.1;
+
+  particles.beginFrame(phys.count > 1500 ? 120 : 600);
+  ftBudget = Math.min(ftBudget + 1, 4);
+  processEvents(nev);
+  settleEconomy();
+
+  // --- zero-copy GPU upload of instance data written by the physics core
+  const cnt = phys.count;
+  ballMesh.count = ringMesh.count = cnt;
+  ballMatAttr.clearUpdateRanges(); ballMatAttr.addUpdateRange(0, cnt * 16); ballMatAttr.needsUpdate = true;
+  ballColAttr.clearUpdateRanges(); ballColAttr.addUpdateRange(0, cnt * 3); ballColAttr.needsUpdate = true;
+  pegColAttr.needsUpdate = true; bumperColAttr.needsUpdate = true;
+  if (devState.grid && gridTex) gridTex.needsUpdate = true;
+
+  // --- board animation
+  const tNow = elapsed;
+  board.spec.bumpers.forEach(([x, y], i) => {
+    const g = phys.pGlow[board.nNormal + i];
+    dummy.position.set(x, y, 0); dummy.rotation.set(tNow * 0.7 + i, tNow * 0.9 + i * 2, 0);
+    const s = 0.5 * (1 + g * 0.3); dummy.scale.set(s, s, s); dummy.updateMatrix(); bumperMesh.setMatrixAt(i, dummy.matrix);
+  });
+  bumperMesh.instanceMatrix.needsUpdate = true;
+  for (const r of rotorMeshes) { r.spin.rotation.z = phys.sAng[r.idx]; r.mat.emissiveIntensity = 0.6 + phys.sGlow[r.idx] * 5; }
+  for (const w of wellVisuals) { w.halo.rotation.z = tNow * 2; w.light.intensity = 14 + Math.sin(tNow * 3) * 6; }
+  bucketMeshes.forEach((b, k) => {
+    bucketFlash[k] *= Math.max(0, 1 - dt * 3);
+    b.glow.material.opacity = Math.min(0.6, bucketFlash[k] * 0.5);
+    b.floor.material.color.copy(b.base).multiplyScalar(0.6 + bucketFlash[k] * 3);
+  });
+  if (devState.hitboxes) updateKinHitboxes();
+  flashLight.intensity *= Math.max(0, 1 - dt * 5);
+  chuteLight.intensity = 22 + Math.sin(tNow * 2.4) * 6;
+  const feverK = feverActive() ? 1 : 0;
+  backUniforms.uTime.value = tNow; backUniforms.uFever.value += (feverK - backUniforms.uFever.value) * Math.min(1, dt * 3);
+  if (!bloomTweening()) bloom.strength = devState.bloomStrength + backUniforms.uFever.value * 0.3;
+
+  particles.update(dt); rings.update(dt); arcs.update(dt);
+  sfx.tick(dt);
+  controls.update();
+  composer.render();
+
+  // --- telemetry & UI
+  fpsAcc += dt; fpsFrames++;
+  if (bench) {
+    bench.t += dt; bench.frames++; bench.phys += physMs; bench.maxBalls = Math.max(bench.maxBalls, cnt);
+    if (bench.t >= 5) { tele.bench = `${(bench.frames / bench.t).toFixed(0)} fps · ${(bench.phys / bench.frames).toFixed(2)} ms phys · ${phys.kind}`; console.info('[reef] benchmark', tele.bench, 'peak balls', bench.maxBalls); bench = null; }
+  }
+  if (fpsAcc >= 0.5) {
+    tele.fps = Math.round(fpsFrames / fpsAcc); tele.frameMs = +(fpsAcc / fpsFrames * 1000).toFixed(2); fpsAcc = 0; fpsFrames = 0;
+  }
+  const st = phys.stats, S = PS.ST;
+  tele.backend = phys.kind; tele.physMs = +physMs.toFixed(3); tele.physAvg = +physSmooth.toFixed(3); tele.balls = cnt;
+  tele.occCells = `${st[S.OCC_CELLS]} / ${phys.GRID_W * phys.GRID_H}`; tele.maxCell = st[S.OCC_MAX];
+  tele.ballContacts = st[S.BALL_CONTACTS]; tele.staticContacts = st[S.STATIC_CONTACTS]; tele.events = st[S.EVENTS];
+  tele.dropped = st[S.EVENTS_DROPPED]; tele.substeps = n; tele.colliderRefs = board.refs;
+  tele.drawCalls = renderer.info.render.calls; tele.triangles = renderer.info.render.triangles;
+  physPanel?.update(physSmooth, 20);
+
+  uiTimer -= dt;
+  if (uiTimer <= 0) {
+    uiTimer = 0.1;
+    const nowMs = performance.now();
+    while (incomeWindow.length && nowMs - incomeWindow[0][0] > 5000) incomeWindow.shift();
+    const perSec = incomeWindow.reduce((s, x) => s + x[1], 0) / 5;
+    $('lumens').firstChild.nodeValue = fmt(state.lumens);
+    $('rate').textContent = `+${fmt(perSec)} ℓ/s · ${cnt} balls · ${TIERS[state.up.tier].name}`;
+    $('feverBar').style.width = (feverActive() ? feverTime / feverDur(state.up.fever) : state.fever) * 100 + '%';
+    $('feverTxt').textContent = state.up.fever < 1 ? 'locked' : feverActive() ? `ACTIVE ${feverTime.toFixed(1)}s` : Math.floor(state.fever * 100) + '%';
+    if (perSec > 0 && nowMs - lastLumenPop > 900) { lastLumenPop = nowMs; gsap.fromTo($('lumens'), { scale: 1.06 }, { scale: 1, duration: 0.3 }); }
+    refreshShop();
+  }
+  statsObj?.end();
+}
+const bloomTweening = () => performance.now() < bloomTweenUntil;
+requestAnimationFrame(t => { last = t; frame(t); });
+
+// expose a tiny handle for console debugging / automated checks
+window.reef = { get phys() { return phys; }, get state() { return state; }, stressSpawn, dropBall, PS, toggleDev, get board() { return board; }, libFailures, backendNote };
+</script>
+</body>
+</html>
